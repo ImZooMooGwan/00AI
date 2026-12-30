@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>추첨 결과와 인증서 확인 · 무작위 선정 시스템</title>
+<style>
+:root{--ink:#132847;--navy:#102342;--blue:#2058d8;--line:#dae3f0;--muted:#526681;--pale:#eff4fe;--green:#026850;--red:#a12730;--orange:#925102}
+*{box-sizing:border-box;min-width:0}
+[hidden],.notice:empty{display:none!important}
+body{margin:0;font:1rem/1.58 "Pretendard",-apple-system,BlinkMacSystemFont,"Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere;color:var(--ink);background:#f3f6fb;font-variant-numeric:tabular-nums}
+header{background:var(--navy);color:white}
+main,nav{width:min(100% - 32px,820px);margin-inline:auto}
+nav,nav a,.bar,.row,.state,.record{display:flex;align-items:center;gap:10px}
+nav,.bar,.row,.record{flex-wrap:wrap}
+nav,.bar,.record{justify-content:space-between}
+nav{min-height:70px;padding-block:12px}
+nav a{color:#d7e3ff;text-decoration:none;font-size:.9rem;font-weight:550;min-height:40px}
+nav a:hover,nav a[aria-current]{color:#fff;text-decoration:underline;text-underline-offset:6px}
+nav .brand{font-size:1.1rem;color:white;font-weight:700;margin-right:auto;letter-spacing:-.04em}
+nav .brand svg{flex:none}
+nav .links{gap:20px}
+a{color:var(--blue);text-underline-offset:3px;font-weight:600}
+h1,h2,h3,p,dl,dt,dd{margin:0}
+h1,h2,h3{font-weight:720;line-height:1.4;letter-spacing:-.05em}
+h1{font-size:clamp(1.5rem,4vw,2rem)}
+h2{font-size:1.25rem}
+h3{font-size:1rem}
+p,.sub,dt{color:var(--muted)}
+.sub,.record p,footer{font-size:.9rem}
+.top{margin:32px 0 20px}
+.top p{margin-top:6px}
+button,input,select{font:inherit;max-width:100%;min-height:46px;border:1px solid #a9bbd3;border-radius:9px;padding:10px 14px;background:white;color:inherit;line-height:1.4}
+input,select{width:100%;display:block}
+input::placeholder{color:#63758d;opacity:1}
+select{appearance:none;padding-right:40px}
+.select{position:relative}
+.select:after{content:"";position:absolute;right:18px;top:calc(50% - 6px);transform:rotate(45deg);width:7px;height:7px;border:solid var(--ink);border-width:0 2px 2px 0;pointer-events:none}
+button,summary{cursor:pointer;font-weight:650}
+label{display:block;font-size:.9rem;font-weight:650;margin:16px 0 6px}
+.row input{flex:1 1 160px}
+button:hover{background:#f5f8ff;border-color:#6895f1}
+button.blue{background:var(--blue);border-color:var(--blue);color:#fff}
+button.blue:hover{background:#1b47ac}
+button:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid #e59527;outline-offset:3px}
+.sheet{background:white;padding:clamp(16px,4vw,26px);border-radius:15px;border:1px solid var(--line);margin:0 0 16px;box-shadow:0 3px 8px #17385e06}
+.sheet>p,.sheet>h3{margin-top:7px}
+.sheet>:first-child{margin-top:0}
+code,#code{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.016em;word-break:break-all}
+code{font-size:.91rem;font-weight:550}
+#code{text-transform:uppercase}
+#code::placeholder{font-family:system-ui,sans-serif;letter-spacing:-.025em}
+#entry label{margin-top:0}
+#msg:not(:empty){margin-top:12px}
+.notice,.state{background:var(--pale);border-radius:10px;color:#224d95;padding:13px 16px}
+.notice{margin-top:12px;font-size:.94rem}
+.state{margin-bottom:18px;gap:15px;align-items:flex-start;padding-block:17px}
+.state svg{flex:none;width:35px;height:35px;margin-top:1px}
+.state strong{display:block;font-size:1.2rem;letter-spacing:-.045em;line-height:1.38}
+.state p{font-size:.9rem;color:inherit;margin-top:3px}
+.pill{display:inline-block;flex:none;background:var(--pale);font-size:.875rem;color:#224d95;border-radius:6px;padding:4px 9px;font-weight:650}
+.ok{color:var(--green);background:#e6f7ef}
+.bad{color:var(--red);background:#fff0ee}
+.warn{color:var(--orange);background:#fff4d9}
+#title{font-size:1.4rem}
+#issuer{margin:5px 0 12px}
+#ident{margin-bottom:10px}
+#ident code{font-size:.97rem}
+dl{display:grid;grid-template-columns:minmax(88px,22%) 1fr;margin-top:16px}
+dt,dd{border-top:1px solid #e3e9f2;padding:10px 2px;align-content:center}
+dt{font-size:.9rem;padding-right:8px}
+dd{font-weight:570}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+summary{color:#254b8a;font-size:.95rem}
+details li{font-size:.9rem;color:var(--muted)}
+ol{padding-left:24px;margin-bottom:0}
+#evidence aside{margin-top:12px}
+#evidence a{display:inline-block;margin-top:8px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(118px,48%),1fr));background:#f4f7fd;padding:16px 10px;border-radius:10px;margin:14px 0;gap:12px 6px}
+.metrics div{text-align:center}
+.metrics span{display:block;color:var(--muted);font-size:.875rem}
+.metrics strong{display:block;font-size:1.45rem;letter-spacing:-.035em;color:var(--ink)}
+.metrics .accent strong{color:var(--blue)}
+#publicList{margin-top:20px}
+#publicList label{font-size:1rem}
+#listSize{margin:14px 0 8px}
+table{width:100%;table-layout:fixed;border-spacing:0;border-collapse:collapse;text-align:center;font-size:.96rem}
+th,td{padding:11px 5px;vertical-align:middle;border-bottom:1px solid var(--line)}
+th{background:#f3f6fb;color:#394e6c;font-weight:650;font-size:.875rem}
+td:first-child,th:first-child{text-align:left;padding-left:10px}
+table.results td:last-child{color:#194ba5;font-weight:650;word-break:break-all}
+table.results th:last-child{width:33%}
+table.results.four th:nth-child(2){width:19%}
+table.results.four th:nth-child(3){width:21%}
+#pages{margin-top:12px}
+#pages button{font-size:.9rem}
+#pages button:disabled{cursor:default}
+#file{padding:6px 8px;border:1px dashed #91a9d1;background:#f7faff;color:#425779}
+#file::file-selector-button{min-height:36px;padding:5px 12px;border:none;border-radius:6px;background:#e2ebff;color:#1b4cb3;margin-right:10px;font-weight:650}
+#history{margin:16px 0 0}
+.record{padding:14px 0;border-top:1px solid var(--line)}
+.record>div{flex:1 1 170px}
+.record button{padding:2px 0;background:none;border:none;color:var(--blue);text-align:left;min-height:38px;overflow-wrap:anywhere}
+.record button:hover{text-decoration:underline}
+#controls .row,#historyCard .bar{margin-top:14px}
+#controls button.bad{border-color:#e8babc}
+footer{color:var(--muted);margin:24px 0 40px;line-height:1.7}
+footer a{display:inline-block;margin:12px 16px 0 0}
+@media(max-width:550px){
+  .top{margin:22px 0 16px}
+  nav{min-height:62px}
+  nav .brand{font-size:1rem;gap:7px}
+  nav .brand svg{width:30px;height:30px}
+  nav .links{gap:12px}
+  nav .links a:not([aria-current]){display:none}
+  .row,.bar{gap:8px}
+  .row button{padding-inline:12px}
+  #title{font-size:1.25rem}
+  .state{padding:14px 12px;gap:10px}
+  .state strong{font-size:1.1rem}
+  .state svg{width:28px;height:28px}
+  .metrics{grid-template-columns:repeat(2,1fr)}
+  .metrics.three{grid-template-columns:repeat(3,1fr)}
+  th,td{font-size:.875rem;padding:10px 3px}
+  td:first-child,th:first-child{padding-left:4px}
+  code{font-size:.86rem}
+  .sheet{border-radius:12px}
+  #ident code{font-size:.91rem}
+  #entry .row input{flex-basis:150px}
+}
+@media(max-width:360px){main,nav{width:calc(100% - 22px)}.sheet{padding:13px}.metrics.three{grid-template-columns:repeat(2,1fr)}#entry .row button{flex:1}}
+</style>
+</head>
+<body>
+<header><nav aria-label="주 메뉴">
+<a href="/draw/" class="brand"><svg width="35" height="35" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#316bf4"/><path d="M8 12h4c7 0 8 16 15 16h4m-5-5 5 5-5 5M8 28h4c7 0 8-16 15-16h4m-5-5 5 5-5 5" stroke="white" stroke-width="2.7" stroke-linejoin="round"/></svg>무작위 선정 시스템</a>
+<div class="row links"><a href="/draw/">추첨 업무</a><a href="/draw/verify" id="verifyLink" aria-current="page">공개 조회</a><a href="/draw/admin" id="adminLink">승인 관리</a></div>
+</nav></header>
+<main>
+<div class="top"><h1 id="heading">추첨 결과와 인증서 확인</h1>
+<p id="intro">인증서의 QR 코드를 스캔하거나 확인코드를 입력하세요.</p></div>
+<section class="sheet" id="signin" hidden>
+  <h2>승인자 확인</h2>
+  <p class="sub">승인자 토큰으로 회차 목록을 불러오세요. 토큰은 이 탭을 닫거나 새로고침하면 지워집니다.</p>
+  <label for="auth">승인자 토큰</label>
+  <div class="row"><input id="auth" type="password" autocomplete="off" spellcheck="false" maxlength="256"><button id="refresh" class="blue">목록 조회</button><button id="lock" hidden>잠금</button></div>
+  <div id="authMsg" role="status" class="notice"></div>
+</section>
+<section class="sheet" id="entry">
+  <label for="code">확인코드 18자리</label>
+  <div class="row"><input id="code" spellcheck="false" maxlength="32" autocomplete="off" autocapitalize="characters" placeholder="영문과 숫자 입력"><button id="lookup" class="blue">조회</button></div>
+  <div id="msg" role="status" aria-live="polite" class="notice"></div>
+</section>
+<noscript><p class="notice warn">이 페이지는 서명 확인에 자바스크립트가 필요합니다. 브라우저에서 자바스크립트를 켜고 다시 접속하세요.</p></noscript>
+<section class="sheet" id="card" hidden>
+  <div id="verdict" class="state" role="status" aria-live="polite">
+    <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" aria-hidden="true"><path d="M18 2.5 31 8v9.5c0 7.4-6.1 12.9-13 16-6.9-3.1-13-8.6-13-16V8z"/><path id="glyph" d="M18 11v7m0 5v.3"/></svg>
+    <div><strong id="status"></strong><p id="proof"></p></div>
+  </div>
+  <h2 id="title"></h2>
+  <p id="issuer"></p>
+  <div id="ident"></div>
+  <div class="row" id="actions"><button id="reload">다시 확인</button><a href="#compare" id="compareLink">파일 원본 대조</a><a id="latestLink" hidden>최신 발급본 확인</a></div>
+  <dl id="info"></dl>
+  <details><summary>서명 정보와 처리 이력</summary><div id="evidence"></div><ol id="events"></ol></details>
+</section>
+<section id="controls" class="sheet" hidden>
+  <h2>회차 처리</h2><p class="sub">기관, 사업, 회차, 인원과 입력 봉인값을 확인하세요. 승인 후 실행자가 추첨을 시작할 수 있습니다.</p>
+  <div class="row"><button class="blue" id="approve">회차 승인</button></div>
+  <details><summary>회차 취소</summary>
+  <p class="sub">취소한 회차는 다시 실행할 수 없습니다. 발급한 문서도 모두 무효가 됩니다.</p>
+  <label for="reason">취소 사유</label><input id="reason" maxlength="500" autocomplete="off">
+  <div class="row"><button id="revoke" class="bad">회차 취소</button></div></details>
+  <p id="feedback" role="status" class="notice"></p>
+</section>
+<section class="sheet" id="results" hidden>
+  <h2>추첨 결과</h2>
+  <p id="method" class="sub"></p>
+  <div class="metrics" id="counts"></div>
+  <div id="groups"></div>
+  <p id="summary" class="notice"></p>
+  <div id="publicList" hidden>
+    <label for="findNumber">공개번호 찾기</label>
+    <input id="findNumber" type="search" placeholder="공개번호를 입력하세요" autocomplete="off" spellcheck="false" maxlength="40">
+    <p id="listSize" class="sub" role="status"></p>
+    <div id="list"></div>
+    <div class="bar" id="pages"><button id="prevPage">이전</button><span id="pagination" class="sub"></span><button id="nextPage">다음</button></div>
+  </div>
+</section>
+<section id="compare" class="sheet" hidden>
+  <h2>내 파일 원본 대조</h2>
+  <p>발급번호를 확인한 뒤 PDF 또는 엑셀 파일을 선택하세요. 원본 파일과 한 글자라도 다르거나 다시 저장한 경우 일치하지 않을 수 있습니다.</p>
+  <label for="number">대조할 발급번호</label><div class="select"><select id="number"></select></div>
+  <p id="validity" class="notice"></p>
+  <label for="file">PDF 또는 XLSX 선택</label><input type="file" id="file" accept=".pdf,.xlsx">
+  <div id="match" class="notice" role="status" aria-live="polite"></div>
+  <p class="sub">파일은 서버에 보내지 않고 이 기기에서만 검사합니다.</p>
+  <details><summary>발급 파일 검증값 보기</summary><dl id="hashes"></dl></details>
+</section>
+<section class="sheet" id="historyCard" hidden>
+  <h2>최근 추첨 이력</h2>
+  <label for="search">기관·사업·회차·발급번호로 찾기</label><input id="search" type="search" autocomplete="off" placeholder="검색어 입력">
+  <div id="history"></div><button id="more" hidden>더 보기</button>
+</section>
+<footer>
+이 서비스에 등록된 발급 이력과 공개 결과를 확인합니다. 신청 자격이나 다른 곳에서의 추첨 여부는 확인 범위에 포함되지 않습니다.
+<div><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/sample.pdf">QR 견본 PDF</a><a href="/draw/verify/149362ED7B23FC6F1A?number=RS-20261230-C9C42149D871-V1">견본 결과 확인</a><a href="/draw/">추첨 업무</a><a href="/draw/admin">승인 관리</a></div>
+</footer>
+</main>
+<script src="/draw/verify-client.js"></script><script src="/draw/public.js"></script>
+</body></html>

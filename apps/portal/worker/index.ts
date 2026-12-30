@@ -1,5 +1,6 @@
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
+import { handleDraw } from "./draw/index";
 import handler from "vinext/server/app-router-entry";
 
 interface Env {
@@ -31,6 +32,10 @@ async function loadResponse(
   ctx: ExecutionContext,
   url: URL,
 ) {
+  if (url.pathname === "/draw" || url.pathname.startsWith("/draw/") || url.pathname.startsWith("/api/draw/")) {
+    return handleDraw(request, url, env.ASSETS);
+  }
+
   // Serve the static 00AI GOV policy command center from both the
   // policy subdomain and the /policy path on the portal domain.
   const isPolicyHost = url.hostname === "policy.00ai.kr";

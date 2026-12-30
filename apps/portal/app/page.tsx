@@ -19,6 +19,17 @@ type Service = {
 
 const services: Service[] = [
   {
+    code: "DRAW",
+    title: "무작위 선정 시스템",
+    category: "업무지원",
+    maturity: "서비스",
+    healthKey: "DRAW",
+    description: "명단과 선정 조건을 등록해 추첨하고, QR 코드로 결과와 발급 상태를 확인할 수 있는 인증서를 발급합니다.",
+    tasks: ["무작위 추첨", "인증서 발급", "QR 진위 확인"],
+    href: "https://00ai.kr/draw/",
+    action: "추첨 시작하기",
+  },
+  {
     code: "UPSCALING",
     title: "00Upscaling",
     category: "업무지원",

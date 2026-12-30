@@ -1,0 +1,190 @@
+import {BASE,sha,digest,requireOK as ok,clock,signatureService,authorize,planData,finishDraw,issueEntry,signedRecord,roundAt,emitted,QUICK,fetchVerified} from './core.mjs';
+import sample from './example.json' with {type:'json'};
+const json=JSON.stringify, parse=JSON.parse;
+const mask=d=>{const {receipt,result,indices,seed,beacon,...brief}=d;return brief};
+const rand=()=>Array.from(crypto.getRandomValues(new Uint8Array(9)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();
+const chunk=(s,n=230000)=>{const parts=[];for(let i=0;i<s.length;i+=n)parts.push(s.slice(i,i+n));return parts};
+function reason(s){ok(typeof s==='string'&&s.trim()&&s.length<=500,'사유를 입력하세요.');return s.trim()}
+export function store(db,keys){
+ const sql=(s,...a)=>db.prepare(s).bind(...a);
+ const one=(s,...a)=>sql(s,...a).first();
+ const all=async(s,...a)=>(await sql(s,...a).all()).results;
+ async function load(id,byCode=false){
+  const p=await one('SELECT r.*,a.event FROM registry r JOIN audit a ON r.id=a.id AND r.rev=a.rev WHERE r.'+(byCode?'code':'id')+'=?',id);
+  ok(p,'등록된 추첨을 찾을 수 없습니다. 확인코드를 확인하세요.',404);
+  const last=parse(p.event);
+  ok(await keys.verify(last)&&last.data.id===p.id&&last.data.rev===p.rev&&last.data.state===await sha(p.doc)&&p.last===await digest(last),'저장된 이력의 서명이 일치하지 않습니다.',409);
+  return {d:parse(p.doc),rev:p.rev,last:p.last};
+ }
+ // A duplicate (id, revision) in audit aborts and rolls back the whole batch.
+ async function commit(prev,d,kind,actor,extra={}){
+  const rev=(prev?.rev||0)+1,doc=json(d),brief=json(mask(d));
+  const event=await keys.seal({id:d.id,rev,at:clock(),kind,actor,reason:extra.reason||'',state:await sha(doc),previous:prev?.last||'',issue:extra.entry?await digest(extra.entry):''});
+  const last=await digest(event);
+  const queries=[
+    sql('INSERT INTO audit(id,rev,event) VALUES (?,?,?)',d.id,rev,json(event)),
+    prev?sql('UPDATE registry SET rev=?,doc=?,last=?,brief=? WHERE id=? AND rev=?',rev,doc,last,brief,d.id,prev.rev):
+         sql('INSERT INTO registry(id,code,ref,request_id,created,rev,doc,last,brief) VALUES(?,?,?,?,?,?,?,?,?)',d.id,d.code,extra.ref,extra.request,d.created,rev,doc,last,brief)
+  ];
+  if(extra.entry)queries.push(sql('INSERT INTO documents(number,id,version,doc) VALUES (?,?,?,?)',d.number,d.id,d.version,json(extra.entry)));
+  if(extra.rows)chunk(json(extra.rows)).forEach((v,i)=>queries.push(sql('INSERT INTO results (id,part,data) VALUES(?,?,?)',d.id,i,v)));
+  try{await db.batch(queries)}catch(e){
+    if(/constraint|unique/i.test(e.message))throw Object.assign(Error('같은 회차에 먼저 반영된 요청이 있습니다. 상태를 다시 확인하세요.'),{status:409});
+    throw e;
+  }
+  return d;
+ }
+ async function record(code){
+  if(code===sample.record.code){
+   const {statusProof, ...r}=sample.record;
+   // Samples have a separate public key and can never be approved or reclassified.
+   return {...r,statusProof:await keys.seal({...statusProof.data,time:clock()})};
+  }
+  const {d,rev,last}=await load(code,true);
+  const [{results:events},{results:docs},{results:rows}]=await db.batch([
+   sql('SELECT event FROM audit WHERE id=? AND rev<=? ORDER BY rev',d.id,rev),
+   sql('SELECT doc FROM documents WHERE id=? AND version<=? ORDER BY version',d.id,d.version||0),
+   sql('SELECT data FROM results WHERE id=? AND ?=1 ORDER BY part',d.id,d.number?1:0)
+  ]);
+  let chain='',pos=0;const timeline=[],issues=docs.map(x=>parse(x.doc));
+  for(const {event} of events){
+   const e=parse(event);
+   ok(await keys.verify(e)&&e.data.id===d.id&&e.data.previous===chain,'이력 대조에 실패했습니다.',409);
+   chain=await digest(e);
+   if(e.data.issue)ok(issues[pos]&&await digest(issues[pos++])===e.data.issue,'발급 서명이 일치하지 않습니다.',409);
+   timeline.push({at:e.data.at,kind:e.data.kind});
+  }
+  ok(chain===last&&pos===issues.length&&pos===(d.version||0),'발급 이력이 일치하지 않습니다.',409);
+  const pub=rows.length?parse(rows.map(x=>x.data).join('')):null;
+  ok(d.number?pub&&await digest(pub)===d.publicHash:!pub,'저장된 공개 결과가 일치하지 않습니다.',409);
+  return await signedRecord(d,issues,timeline,pub,keys);
+ }
+ async function plan(b,actor){
+  const data=planData(b);
+  ok(typeof b.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(b.requestId),'요청 키를 확인하세요.');
+  const ref=await digest([data.org,data.project,data.round].map(x=>typeof x==='string'?x.normalize('NFKC').toLowerCase().replace(/\s/g,''):x));
+  const old=await one('SELECT id,ref,request_id FROM registry WHERE ref=? OR request_id=?',ref,b.requestId);
+  if(old){
+   const {d}=await load(old.id);
+   ok(old.ref===ref&&old.request_id===b.requestId&&json(planData(d))===json(data),'해당 사업과 회차는 이미 등록되었습니다. 기존 이력을 확인하세요.',409);
+   return d;
+  }
+  const code=rand();
+  ok(code!==sample.record.code,'확인코드를 다시 발급하세요.',409);
+  const d={...data,id:crypto.randomUUID(),code,mock:false,url:BASE+'/verify/'+code,status:'pending',created:clock()};
+  return await commit(null,d,'pending',actor,{ref,request:b.requestId});
+ }
+ async function change(type,b,actor){
+  if(type==='plan')return plan(b,actor);
+  ok(typeof b.id==='string'&&b.id.length===36,'회차 ID를 확인하세요.');
+  const prev=await load(b.id);
+  let d={...prev.d};
+  if(type==='revoke'){
+   if(d.status==='revoked')return d;
+   return commit(prev,{...d,status:'revoked',revoked:clock()},'revoked',actor,{reason:reason(b.reason)});
+  }
+  ok(d.status!=='revoked','이미 취소된 회차입니다.',409);
+  if(type==='approve'){
+   if(d.status!=='pending')return d;
+   return commit(prev,{...d,status:'approved',approved:clock()},'approved',actor);
+  }
+  ok(d.status!=='pending','승인 대기 중입니다. 승인 관리 화면에서 승인한 후 다시 시도하세요.',409);
+  if(type==='run'){
+   if(d.status==='approved'){
+    const ordered=d.action==='예비순위 승계',at=Date.now();
+    const beaconRound=ordered?0:roundAt(at)+4,chainHash=ordered?'ordered':QUICK.hash;
+    const release=ordered?at:emitted(beaconRound);
+    d.receipt=await keys.seal({...planData(d),id:d.id,code:d.code,url:d.url,mock:false,beaconRound,chainHash,algorithm:'selection-v2',registered:new Date(at).toISOString(),release:new Date(release).toISOString()});
+    d.status='waiting';
+    await commit(prev,d,'waiting',actor);
+    if(!ordered&&Date.now()>=release){
+     const newest=await load(d.id);
+     return commit(newest,{...d,status:'revoked',revoked:clock()},'revoked','system',{reason:'사전 등록 단계에서 지정 시각 경과'});
+    }
+    return d;
+   }
+   if(d.status!=='waiting')return d;
+   const {beaconRound:round,chainHash,release}=d.receipt.data;
+   if(Date.now()<Date.parse(release))return d;
+   let beacon;
+   if(chainHash==='ordered')beacon={round:0,chainHash,randomness:''};
+   else{
+    try{beacon=await fetchVerified(round)}catch{
+     if(!d.beaconDelay){d.beaconDelay=true;await commit(prev,d,'delayed',actor)}
+     return {...d,message:'지정한 drand 난수의 서명을 확인할 수 없습니다. 같은 회차로 다시 시도하세요.'};
+    }
+   }
+   delete d.beaconDelay;
+   return commit(prev,await finishDraw(d,beacon,keys),'drawn',actor);
+  }
+  ok(['drawn','issued'].includes(d.status),'추첨 결과 확정 후 발급하세요.',409);
+  if(d.number&&b.manifest?.number===d.number){
+   const old=parse((await one('SELECT doc FROM documents WHERE number=?',d.number)).doc);
+   ok(await keys.verify(old)&&old.manifest.publicHash===await digest(b.publicResult)&&['pdf','xlsx','issued','pdfBytes','xlsxBytes','pdfName','xlsxName'].every(k=>old.manifest[k]===b.manifest[k]),'이미 발급한 원본과 다릅니다.',409);
+   return {...d,...old};
+  }
+  const entry=await issueEntry(d,b,keys),first=!d.number;
+  Object.assign(d,{status:'issued',number:entry.manifest.number,version:entry.manifest.version,publicHash:entry.manifest.publicHash});
+  await commit(prev,d,first?'issued':'corrected',actor,{reason:first?'':reason(b.reason),entry,rows:first?b.publicResult:null});
+  return {...d,...entry};
+ }
+ return {change,record,load,all};
+}
+const headers={'Cache-Control':'no-store, private','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
+const reply=(item,status=200)=>Response.json(item,{status,headers});
+let lastCheck=null;
+async function recentBeacon(){
+ const round=roundAt(Date.now())-4;
+ if(lastCheck&&round>=lastCheck.round&&round-lastCheck.round<20)return lastCheck.value;
+ try{
+   const verified=await fetchVerified(round);
+   const value={drand:verified.round===round,round};
+   lastCheck={round,value};
+   return value;
+ }catch{return {drand:false,round}}
+}
+export async function api(request,env){
+ try{
+  const {pathname:path}=new URL(request.url);
+  const keys=await signatureService(env);
+  const cfg={...keys.cfg,exampleCode:sample.record.code,exampleKey:sample.keyId,keys:{...keys.cfg.keys,[sample.keyId]:sample.publicKey}};
+  const {all,load,record,change}=store(env.DB,keys);
+  if(request.method==='GET'){
+   if(path==='/api/config')return reply(cfg);
+   if(path==='/api/history'){
+    await authorize(request,env,'approver');
+    return reply({records:(await all('SELECT brief FROM registry ORDER BY created DESC LIMIT 1000')).map(x=>parse(x.brief))});
+   }
+   if(path==='/api/drand-status')return reply(await recentBeacon());
+   if(path==='/api/status'){
+    const signer=await keys.verify(await keys.seal({test:clock()}));
+    const database=(await env.DB.prepare('SELECT 1 AS ready FROM registry LIMIT 1').all()).success;
+    const ready=!!env.DRAW_OPERATOR&&!!env.DRAW_APPROVER&&signer&&database;
+    return reply({ready,database,signer},ready?200:503);
+   }
+   const parts=/^\/api\/(record|beacon)\/([a-f0-9]{18})$/i.exec(path);
+   ok(parts,'등록된 확인코드를 찾을 수 없습니다.',404);
+   const code=parts[2].toUpperCase();
+   if(parts[1]==='record')return reply(await record(code));
+   if(code===sample.record.code)return reply({verified:false,reason:'모의 발급입니다.'});
+   const {d}=await load(code,true);
+   if(d.beacon?.chainHash!==QUICK.hash)return reply({verified:false,reason:'외부 난수 대조 대상이 아닙니다.'});
+   try{
+    const r=await fetchVerified(d.beacon.round);
+    return reply({verified:r.signature===d.beacon.signature&&r.randomness===d.beacon.randomness,round:r.round,randomness:r.randomness});
+   }catch{return reply({verified:false,reason:'외부 난수를 확인할 수 없습니다.'})}
+  }
+  const match=/^\/api\/(plan|approve|revoke|run|issue)$/.exec(path);
+  ok(match&&request.method==='POST','요청 경로를 확인하세요.',405);
+  ok(request.headers.get('Origin')===BASE,'배포된 사이트에서 요청하세요.',403);
+  const actor=await authorize(request,env,['approve','revoke'].includes(match[1])?'approver':'operator');
+  ok(request.headers.get('Content-Type')?.startsWith('application/json'),'JSON 형식으로 입력하세요.',415);
+  const limit=match[1]==='issue'?17*1024*1024:65536;
+  ok(Number(request.headers.get('content-length')||0)<=limit,'요청 용량 초과',413);
+  const raw=await request.arrayBuffer();
+  ok(raw.byteLength<=limit,'요청 용량 초과',413);
+  let b;try{b=parse(new TextDecoder().decode(raw))}catch{ok(false,'요청 형식 오류')}
+  ok(b&&typeof b==='object'&&!Array.isArray(b));
+  return reply(await change(match[1],b,actor));
+ }catch(e){return reply({error:e.status?e.message:'서비스 연결을 확인하고 기존 회차에서 다시 시도하세요.'},e.status||500)}
+}
