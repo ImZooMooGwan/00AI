@@ -1,6 +1,6 @@
 {
-  "checked_at": "2026-12-30T09:15:53Z",
-  "commit": "6357682975e00c0c4bde2c63304e126bf6078520",
+  "checked_at": "2026-12-30T09:22:08Z",
+  "commit": "5ed5e619a50d7c27caf1abc691552e81b2775b4b",
   "domains": {
     "00ai.kr": {"resolved": true, "http": "200", "healthy": true},
     "harness.00ai.kr": {"resolved": true, "http": "200", "healthy": true},
