@@ -32,7 +32,7 @@ async function loadResponse(
   ctx: ExecutionContext,
   url: URL,
 ) {
-  if (url.pathname === "/draw" || url.pathname.startsWith("/draw/") || url.pathname.startsWith("/api/draw/")) {
+  if (url.pathname === "/draw" || url.pathname.startsWith("/draw/")) {
     return handleDraw(request, url, env.ASSETS);
   }
 

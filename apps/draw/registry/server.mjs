@@ -143,7 +143,27 @@ async function recentBeacon(){
    return value;
  }catch{return {drand:false,round}}
 }
+// The public portal calls this registry directly. Never grant credentials or
+// reflect an arbitrary request origin. Tokens are checked separately for each role.
+const PORTAL='https://00ai.kr';
+const allowedOrigin=origin=>origin===BASE||origin===PORTAL;
 export async function api(request,env){
+ const origin=request.headers.get('Origin');
+ if(request.method==='OPTIONS'){
+  if(origin!==PORTAL)return reply({error:'허용되지 않은 출처입니다.'},403);
+  return new Response(null,{status:204,headers:{
+   ...headers,'Access-Control-Allow-Origin':PORTAL,'Vary':'Origin',
+   'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+   'Access-Control-Allow-Headers':'Content-Type, X-Draw-Token',
+   'Access-Control-Max-Age':'600'
+  }});
+ }
+ const response=await handleApi(request,env);
+ response.headers.set('Vary','Origin');
+ if(origin===PORTAL)response.headers.set('Access-Control-Allow-Origin',PORTAL);
+ return response;
+}
+async function handleApi(request,env){
  try{
   const {pathname:path}=new URL(request.url);
   const keys=await signatureService(env);
@@ -176,7 +196,7 @@ export async function api(request,env){
   }
   const match=/^\/api\/(plan|approve|revoke|run|issue)$/.exec(path);
   ok(match&&request.method==='POST','요청 경로를 확인하세요.',405);
-  ok(request.headers.get('Origin')===BASE,'배포된 사이트에서 요청하세요.',403);
+  ok(allowedOrigin(request.headers.get('Origin')),'배포된 사이트에서 요청하세요.',403);
   const actor=await authorize(request,env,['approve','revoke'].includes(match[1])?'approver':'operator');
   ok(request.headers.get('Content-Type')?.startsWith('application/json'),'JSON 형식으로 입력하세요.',415);
   const limit=match[1]==='issue'?17*1024*1024:65536;

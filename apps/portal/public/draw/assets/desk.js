@@ -11,7 +11,7 @@ const errorBox=e=>{if($('pendingInfo')){$('pendingInfo').className='err';put('pe
 const workflow=t=>{if($('pendingInfo')){$('pendingInfo').className='';put('pendingInfo',t)}put('workflow',t);$('workflow').className=''}
 const bridge=async (path,data)=>{
  check(WITH_SERVER,'온라인 버전에서 이용할 수 있습니다.')
- const res=await fetch('/api/draw/'+path,{cache:'no-store',redirect:'error',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Draw-Token':v('token')},body:JSON.stringify(data)}:{})})
+ const res=await drawRequest(path,{cache:'no-store',redirect:'error',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Draw-Token':v('token')},body:JSON.stringify(data)}:{})})
  let result;try{result=await res.json()}catch{throw Error('서버 응답을 확인할 수 없습니다. 연결을 확인하고 같은 회차로 다시 시도하세요.')}
  check(res.ok,result.error||'발급 서버 연결을 확인하세요.')
  return result

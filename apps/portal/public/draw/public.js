@@ -46,7 +46,7 @@ async function api(endpoint,data=null) {
   }
   let result,res;
   try{
-    res=await fetch('/api/draw/'+endpoint,opt);
+    res=await drawRequest(endpoint,opt);
     result=await res.json();
   } catch {throw Error('서버에 연결하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.');}
   if(!res.ok) throw Error(result?.error||'요청을 처리하지 못했습니다. 다시 시도하세요.');
