@@ -52,7 +52,7 @@ async function create(D,p,parent){
  const bins=D.binsFor(p,parent);
  const slots=[];
  for(const t of bins)slots.push(await batches(t.bin,async i=>ticket(await opening(p.salt,i),p.rows[i].code)));
- const teams=[3,4].includes(p.m)?p.q.map(([g,n],i)=>[p.groupsPublic?g:(p.m===3?'팀 ':'등급 ')+(i+1),n]):[];
+ const teams=[3,4].includes(p.m)?p.q.map(([g,n],i)=>[p.groupsPublic&&p.policy!=='summary'?g:(p.m===3?'팀 ':'등급 ')+(i+1),n]):[];
  const removed=p.change?parent.out.findIndex(o=>o.i===p.change.cancel):-1;
  return {slots,counts:pub.counts,groups:pub.groups,teams,removed,move:p.move||null,policy:p.guard};
 }
@@ -69,6 +69,8 @@ async function verifyPlan(d,proof,policy){
  equal(await seal(roster,config,await digest(l)),d.seal);
  const all=l.slots.flat();
  ok(all.length<=100000&&new Set(all).size===all.length&&all.every(hash)&&l.slots.every((a,i)=>Array.isArray(a)&&a.length===d.groups[i][0]),'순서별 봉인값을 확인하세요.');
+ ok(l.teams?.every(t=>Array.isArray(t)&&typeof t[0]==='string'&&t[0].length<=95&&!/[@<>\x00-\x1f]/.test(t[0])),'배정 명칭 오류');
+ if(d.disclosure.summary)ok(l.teams.every((t,i)=>t[0]===(d.disclosure.method==='팀 편성'?'팀 ':'등급 ')+(i+1)),'요약용 배정 정보 오류');
  ok(l.counts.length===6&&l.counts.every(integer)&&l.groups.length<=500&&l.groups.every(g=>g.length===4&&g.slice(1).every(integer)&&g[1]>=g[2]+g[3]),'정원 또는 집계 오류');
  const [total,x,n,a,b,left]=l.counts;
  equal([total,n,n,a,b],[x+n,a+b+left,...[1,2,3].map(i=>l.groups.reduce((s,g)=>s+g[i],0))]);
