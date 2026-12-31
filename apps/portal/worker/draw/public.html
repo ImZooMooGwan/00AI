@@ -358,6 +358,14 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div id="match" class="notice" role="status" aria-live="polite"></div>
   <details><summary>발급 파일 검증값 보기</summary><dl id="hashes"></dl></details>
 </section>
+<section class="sheet" id="assurance" hidden>
+  <h2>공정성 재검증</h2><p id="proofState" role="status" class="notice"></p>
+  <div id="lineage" class="row"></div>
+  <div id="proofTools" hidden><button id="saveProof">검증 JSON 저장</button>
+  <label for="proofFile">감사 자료의 proof.json 대조</label><input type="file" id="proofFile" accept=".json">
+  <label for="videoFile">진행 영상 원본 대조</label><input type="file" id="videoFile" accept=".webm"><p id="videoState"></p></div>
+  <p class="sub">개인별 자격 및 누락 여부는 발급기관이 보관하는 원명부와 별도로 대조해야 합니다. <a href="/draw/manual">검증 안내</a></p>
+</section>
 <section class="sheet" id="historyCard" hidden>
   <h2>최근 추첨 이력</h2><p class="sub">최근 1,000건까지 표시됩니다. 이전 회차는 확인코드로 조회하세요.</p>
   <label for="search">기관·사업·회차·발급번호로 찾기</label><input id="search" type="search" autocomplete="off" placeholder="검색어 입력">
@@ -365,8 +373,8 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
 </section>
 <footer>
   <p>00 DRAW에 등록된 발급 이력과 공개 결과를 확인할 수 있습니다. 신청 자격은 발급 기관에 문의하세요.</p>
-  <div class="row"><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/">추첨 업무</a><a href="/draw/admin">승인 관리</a></div>
+  <div class="row"><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/">추첨 업무</a><a href="/draw/console">사업 관리</a><a href="/draw/admin">승인 관리</a></div>
 </footer>
 </main>
-<script src="/draw/registry-client.js?v=5"></script><script src="/draw/verify-client.js?v=5"></script><script src="/draw/public.js?v=5"></script>
+<script src="/draw/rules.js?v=30"></script><script src="/draw/registry-client.js?v=30"></script><script src="/draw/verify-client.js?v=30"></script><script src="/draw/public.js?v=30"></script>
 </body></html>

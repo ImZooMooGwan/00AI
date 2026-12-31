@@ -1,7 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {accountApi,session} from '../../portal/worker/draw/account.mjs';
+import {accountApi,session,mint} from '../../portal/worker/draw/account.mjs';
 import {identity,authReady} from '../registry/access.mjs';
 import '../../portal/public/draw/registry-client.js';
 const db=new DatabaseSync(':memory:');
@@ -32,7 +32,7 @@ const env={DRAW_LOGIN,ACCOUNT_AUTH:{async fetch(req){
 }}};
 const post=(action,b={},headers={})=>accountApi(new Request(root+action,{method:'POST',headers:{'Content-Type':'application/json',Origin:portal,Cookie:cookie,...headers},body:JSON.stringify(b)}),env);
 const consume=(grant,operation='plan')=>post('consume',{operation,grant},{Origin:'','X-Draw-Exchange':'1',Cookie:''});
-const getGrant=async(operation='plan')=>(await (await post('grant',{operation})).json()).grant;
+const getGrant=async(operation='plan')=>mint(DRAW_LOGIN,await current(),operation);
 for(const addr of ['test@go.kr','x@mail.korea.kr','x@@korea.kr','x@korea.kr.org','@korea.kr','x@testkorea.kr','test@korea.kr,admin@korea.kr']){
  assert.equal((await post('request-code',{email:addr})).status,400);
  assert.equal((await post('verify-code',{email:addr,code})).status,400);
@@ -102,7 +102,14 @@ let n=0;
 try{
  globalThis.fetch=async(url,opts)=>{
   if(url===root+'health'||url===root+'consume')return accountApi(new Request(url,opts),env);
-  if(url==='/api/draw-login/grant'){n++;assert.equal(opts.credentials,'same-origin');return post('grant',JSON.parse(opts.body));}
+  if(url.startsWith('/api/draw-login/secure/')){
+    n++;assert.equal(opts.credentials,'same-origin');assert(!opts.headers['X-Draw-Grant']);
+    const op=url.split('/').at(-1).split('?')[0];
+    const grant=await getGrant(op);
+    const req=new Request('https://draw-verify.hayahoyeho.chatgpt.site/api/'+op,{method:op==='history'?'GET':'POST',headers:{Origin:portal,'X-Draw-Grant':grant}});
+    assert.equal((await identity(req)).status,200);assert.equal((await identity(req)).status,401);
+    return Response.json({ok:true});
+  }
   assert.equal(new URL(url).origin,'https://draw-verify.hayahoyeho.chatgpt.site');
   assert.equal(opts.credentials,'omit');
   if(url.endsWith('/config')){

@@ -107,23 +107,29 @@ function update(keep=false){
  let m=idx('method'),orderOnly=m===5,al=(m===1||orderOnly)?idx('allocation'):-1
  show('pickBox',m!==4&&al!==0&&!(m===2&&ck('all')));show('backBox',m<2&&al!==0)
  put('pickLabel',m===3?v('teams'):m===5&&al===1?'그룹당 배정 수량':m===2||m===5?'배정 수량':al===1?'그룹당 본선정':'본선정 수량')
- show('quotaUpload',m===1||m===5);if(!keep)html('quotas','')
+ show('carry',m===1);show('quotaUpload',m===1||m===5);if(!keep)html('quotas','')
  try{
- const dup=register();let pool=rows.filter(r=>!r.x),N=pool.length,unit=idx('unit')===6?v('custom'):v('unit'),a=$('pickBox').hidden?0:n('pick',1),b=$('backBox').hidden?0:n('back'),q=[],error=''
+ const dup=register();let pool=rows.filter(r=>!r.x),N=pool.length,unit=idx('unit')===6?v('custom'):v('unit'),a=$('pickBox').hidden?0:n('pick',1),b=$('backBox').hidden?0:n('back'),q=[],error='',move=null
  check(unit,'표시 단위를 입력하세요.');check(N,'추첨 가능한 대상이 없습니다.')
  if(m===2&&ck('all'))a=N
  if(m===3){check(idx('teams')||a<=N,'팀 수는 대상 수 이내로 입력하세요.');let t=idx('teams')?Math.ceil(N/a):a;q=Array.from({length:t},(_,i)=>[(i+1)+'팀',Math.floor(N/t)+(i<N%t?1:0),0]);a=N}
  if(m===4){q=v('prizes').split(/\n/).filter(x=>x.trim()).map(x=>{let p=x.split(',');check(p.length===2&&p[0].trim(),'등급, 수량 형식으로 입력하세요.');return [p[0].trim(),number(p[1].trim(),1),0]});check(new Set(q.map(x=>x[0])).size===q.length,'등급 이름이 중복됩니다.');a=q.reduce((s,x)=>s+x[1],0)}
  if(m===1||m===5){
- let counts=new Map();rows.forEach(r=>{if(r.g)counts.set(r.g,(counts.get(r.g)||0)+(!r.x?1:0))});check(pool.every(r=>r.g),'그룹 열과 빈 그룹 값을 확인하세요.');groups=[...counts.keys()];check(groups.length<=500,'그룹은 최대 500개까지 지원합니다.')
+ let counts=new Map();rows.forEach(r=>{if(r.g)counts.set(r.g,(counts.get(r.g)||0)+(!r.x?1:0))});check(pool.every(r=>r.g),'그룹 열과 빈 그룹 값을 확인하세요.');if(m===1&&ck('roll')&&v('specialName')&&!counts.has(v('specialName')))counts.set(v('specialName'),0);groups=[...counts.keys()];check(groups.length<=500,'그룹은 최대 500개까지 지원합니다.')
  let sizes=[...counts.values()],aa=al===2?splitQuota(a,sizes):[],bb=al===2?splitQuota(b,sizes.map((x,i)=>x-aa[i])):[]
  let body=groups.map((g,i)=>{let [x,y]=al===0?qmap.get(g)||[sizes[i]?1:0,0]:al===1?[a,b]:[aa[i],bb[i]]
  if(orderOnly)y=0;
- if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)error='그룹별 정원을 0 이상의 정수로 지정하세요.';else if(x+y>sizes[i])error=g+'의 수량이 부족합니다. 배분을 수정하세요.'
+ if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0)error='그룹별 정원을 0 이상의 정수로 지정하세요.';else if(x+y>sizes[i]&&!(m===1&&ck('roll')&&g===v('specialName')))error=g+'의 수량이 부족합니다. 배분을 수정하세요.'
  q.push([g,x,y]);let info=rate(x,sizes[i])+(orderOnly?'':' · 예비 포함 '+rate(x+y,sizes[i]))+' · '+ratio(sizes[i],x)
  if(keep)put('gi'+i,info)
  return '<div class="grid"><label>'+E(g)+' ('+sizes[i]+') · '+(orderOnly?'배정':'본')+'<input type="number" id="qa'+i+'" value="'+x+'" '+(al?'disabled':'')+'></label><label '+(orderOnly?'hidden':'')+'>예비<input type="number" id="qb'+i+'" value="'+y+'" '+(al?'disabled':'')+'></label></div><small id="gi'+i+'">'+info+'</small>'}).join('')
- if(!keep)html('quotas',body);check(!Number.isNaN(q.reduce((z,x)=>z+x[1]+x[2],0)),'정원을 입력하세요.');a=q.reduce((s,x)=>s+x[1],0);b=q.reduce((s,x)=>s+x[2],0)
+ if(!keep)html('quotas',body);
+ put('carryInfo','공고가 허용하는 경우에만 이월을 선택하세요.')
+ if(m===1&&ck('roll')){
+  move=DrawRules.transfer(q,sizes,v('specialName'),v('generalName'))
+  put('carryInfo','일반으로 이월 · 본선정 '+move[4]+' / 예비 '+move[5]+' · 최종 정원은 승인 요청 전 확인하세요.')
+ }
+ check(!Number.isNaN(q.reduce((z,x)=>z+x[1]+x[2],0)),'정원을 입력하세요.');a=q.reduce((s,x)=>s+x[1],0);b=q.reduce((s,x)=>s+x[2],0)
  }
  let vals=[rows.length,rows.length-N,N,a,b,Math.max(0,N-a-b)]
  const order=m===2||m===5,rateLabel=order?'배정률':m===3?'편성률':'선정률'
@@ -144,7 +150,7 @@ function update(keep=false){
   '<span>'+(order||m===3?'배정 제외':'예비 포함')+' <b>'+(order||m===3?vals[5].toLocaleString()+E(unit):rate(a+b,N))+'</b></span>'+
   '<span>유효 비율 <b>'+rate(N,rows.length)+'</b></span></div>')
  check(!error,error);check(a>0&&a+b<=N,'본선정과 예비의 합계를 1~'+N+' 이내로 설정하세요.')
- plan={m,a,b,q,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title'),rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
+ plan={m,a,b,q,move,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title'),rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
  syncSummary();put('ready','수량 확인 완료');$('ready').dataset.ok='true';$('draw').disabled=false
  }catch(e){put('error',e.message)}
  fields()
@@ -224,7 +230,7 @@ async function verify(a){
 document.querySelector('main').addEventListener('input',e=>{
  let id=e.target.id
  if(wait||e.target.type==='file')return
- if(['vaultPass','query'].includes(id))return
+ if(['vaultPass','query','preflight','dataCheck','dual','reasonCode'].includes(id))return
  if(['privacy','view','sort','filter'].includes(id)||e.target.className==='column'){page=0;fields();render();return}
  if(['kind','duration','sound','auto','reveal'].includes(id))return
  if(['start','total'].includes(id))$('end').value=+v('start') + +v('total')-1

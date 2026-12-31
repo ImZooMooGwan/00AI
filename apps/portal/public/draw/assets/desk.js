@@ -112,6 +112,14 @@ async function previewHash(custom=null){
   check(Draw.safeText(p.unit),'표시 단위에 개인정보나 특수문자를 넣을 수 없습니다.')
   await checkPDFText([p.title,p.org,p.method,p.action,p.unit,...(p.groupsPublic?p.q.map(q=>q[0]):[]),...(p.policy==='summary'?[]:p.rows.map(r=>r.code))])
   Draw.prepare(p)
+  check(ck('preflight')&&ck('dataCheck'),'사전 점검 두 항목을 확인하세요.')
+  if(p.round>1&&p.action==='신규 추첨')p.action='후속 추첨'
+  p.rules='3.0'
+  if(p.change||p.action==='추가 추첨')p.move=null
+  const reasonCode=v('reasonCode')||(p.change?'선정 포기':p.action==='추가 추첨'?'추가 모집':'')
+  const policy=await drawPolicy({org:p.org,project:p.project,round:p.round,dual:ck('dual'),reasonCode})
+  p.guard=policy
+  p.layoutHash=await Draw.digest(await DrawRules.create(Draw,p,findRec(p.parent)))
   const seals=await Draw.seal(p),ord=Draw.orderOnly(p),valid=p.rows.filter(r=>!r.x).length
   const preview=Draw.publicData({pre:p,out:[],time:new Date().toISOString()},{issued:new Date().toISOString(),version:1})
   if(p.policy!=='summary'){
@@ -125,6 +133,7 @@ async function previewHash(custom=null){
   '<b>등록 '+p.rows.length+' · 제외 '+(p.rows.length-valid)+' · 유효 '+valid+' · '+(ord?'배정 ':'본선정 ')+p.a+(ord?'':' · 예비 '+p.b)+'</b><p>동일 명칭 '+p.dupCount+'건 '+(p.skipDup?'제거':'유지')+' · 수동 복원 '+p.restores.length+'건</p>'+
   '<div class="scroll">'+table(['공개 구분','유효',ord?'배정':'본선정','예비'],preview.groups)+'</div>'+
   (p.policy==='summary'?'<p>공개 명단 생략</p>':'<p class="hint">공개번호 형식　'+E(p.rows.find(r=>!r.x)?.code)+' · 공개 전용 번호인지 확인하세요.</p>')+
+  '<p>'+E((policy.managed?'기관 등록 사업':'미등록 개인 업무 · 기관 소속 미확인')+' · '+(policy.dual?'분리 승인 필수':'직접 승인 가능')+' · '+policy.reason+(policy.prior?' · 이전 '+policy.prior:'')+(p.move?' · 이월 본선정 '+p.move[4]+' / 예비 '+p.move[5]:''))+'</p>'+
   '<small>입력 봉인값</small><code>'+seals.before+'</code></div>'+
   '<p>승인 후 한 번만 실행합니다. QR 코드로 누구나 '+(p.policy==='summary'?'집계 결과':'선정된 공개번호와 집계 결과')+'를 조회할 수 있습니다.</p>'+
   '<button id="execute" class="primary">이 조건으로 승인 요청</button>')
@@ -146,12 +155,12 @@ function pendingCard(){
  const p=pending.p,o=pending.online
  const needsApproval=o&&o.status==='pending'
  const guidance=!o?'서버 등록을 완료하지 못했습니다. 같은 조건으로 다시 시도하세요.':
-  needsApproval?'본인 회차는 직접 승인할 수 있습니다. 별도 검토가 필요하면 지정된 승인자에게 확인코드와 입력 봉인값을 전달하고 승인을 기다리세요.':
+  needsApproval&&p.guard?.dual?'분리 승인 회차입니다. 다른 승인자가 사업 관리에서 확인코드와 봉인값을 대조한 뒤 승인해야 합니다.':needsApproval?'본인 회차는 직접 승인할 수 있습니다. 별도 검토가 필요하면 지정된 승인자에게 확인코드와 입력 봉인값을 전달하고 승인을 기다리세요.':
   o.status==='approved'?'승인 완료 · 아래 실행 버튼을 눌러 추첨을 시작하세요.':'승인 요청을 등록한 계정으로 이어서 진행하세요.'
  html('onlineMsg','<p><b>'+E(p.title)+'</b> · '+E(o?'확인코드 '+o.code:'입력 확정')+'</p>'+
   (o?'<p class="hint">입력 봉인값 <code>'+E(pending.seals.before)+'</code></p>':'')+
   '<p id="pendingInfo">'+guidance+'</p>'+
-  (needsApproval?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
+  (needsApproval&&!p.guard?.dual?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
   '<button class="primary" id="resume" onclick="perform()">'+(o?'승인 확인 후 추첨 실행 및 발급':'요청 재시도')+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
  show('online',true)
 }
@@ -201,20 +210,23 @@ async function perform(){
   const groupSizes=Draw.binsFor(p,parent).map(t=>[t.bin.length,t.a+t.b])
   if(!task.online){
    if(!await checkpoint())await saveLog()
-   task.online=await bridge('plan',{org:p.org,project:p.project,title:p.title,round:p.round,action:p.action,seal:task.seals.before,groups:groupSizes,requestId:task.key,disclosure:{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}})
+   task.online=await bridge('plan',{proof:await DrawRules.packageProof(Draw,p,parent),parentCode:parent?.server?.code||'',reasonCode:p.guard.reason,dual:p.guard.dual,preflight:true,org:p.org,project:p.project,title:p.title,round:p.round,action:p.action,seal:task.seals.before,groups:groupSizes,requestId:task.key,disclosure:{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}})
    workflow('')
    if(!await checkpoint())await saveLog()
    pendingCard();$('online').scrollIntoView();return
   }
+  DrawCapture.start(task.online,task.seals.before)
   const tries=28
   for(let i=0;i<tries;i++){
    workflow(i?'외부 난수를 확인하고 있습니다. 잠시 기다려 주세요.':'승인 상태를 확인하고 있습니다.')
    server=await bridge('run',{id:task.online.id})
+   DrawCapture.mark(server)
    if(server.status!=='waiting')break
    if(i===tries-1)throw Error(server.message||'난수 대기 중입니다. 같은 회차로 다시 확인하세요.')
    await new Promise(r=>setTimeout(r,1800))
   }
   check(server.mock===false&&server.id===task.online.id&&['drawn','issued'].includes(server.status)&&await DrawTrust.check(server,serverConfig)&&Draw.same(server.groups,groupSizes),'서명 또는 등록 상태 불일치 · 발급 보류')
+  await DrawCapture.finish()
   if(server?.status==='issued'){
    const existing=await bridge('record/'+server.code)
    check(existing.issues?.length&&await DrawTrust.status(existing,serverConfig),'기존 발급 이력 불일치')
@@ -230,6 +242,7 @@ async function perform(){
   if(!await checkpoint())await saveLog()
   await issueCurrent(rec)
  }catch(e){
+  await DrawCapture.finish(true)
   if(pending){pendingCard();workflow('')}
   errorBox(e)
  }finally{lock(false)}
@@ -241,7 +254,8 @@ async function issueCurrent(rec){
   check(liveRecord(rec),'이전 방식으로 발급한 기록은 조회만 가능합니다.')
   workflow('추첨 완료 · PDF와 엑셀 생성 중')
   const a=await Papers.issue(rec,slot,async (manifest,publicResult)=>{
-   const s=await bridge('issue',{id:rec.id,manifest,publicResult,reason:slot.reason?'문서 정정 '+slot.version+'차':''})
+   const evidence=await DrawRules.packageProof(Draw,rec.pre,findRec(rec.pre.parent),rec)
+   const s=await bridge('issue',{proof:evidence,media:DrawCapture.get(rec.id)?.hash||'',id:rec.id,manifest,publicResult,reason:slot.reason?'문서 정정 '+slot.version+'차':''})
    const cfg=serverConfig||await bridge('config')
    check(await DrawTrust.signed(s,cfg)&&s.manifest.id===rec.id&&s.manifest.seal===rec.before&&s.manifest.publicHash===await Draw.digest(publicResult),'공개 결과 또는 발급 서명이 일치하지 않습니다.')
    return s

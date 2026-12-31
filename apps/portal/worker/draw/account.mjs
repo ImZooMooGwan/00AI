@@ -111,7 +111,7 @@ export async function accountApi(request,env){
           return r.ok && (await r.json()).auth===true;
         })(),
         (async()=>{
-          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b, EXISTS(SELECT 1 FROM draw_session_actors) AS c FROM draw_account_key WHERE slot=1 AND length(material)=64').first();
+          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b, EXISTS(SELECT 1 FROM draw_session_actors) AS c, EXISTS(SELECT 1 FROM draw_rounds) AS rounds FROM draw_account_key WHERE slot=1 AND length(material)=64').first();
           return r?.ready===1;
         })()
       ]);
@@ -146,23 +146,33 @@ export async function accountApi(request,env){
       if(!opaque(body.grant))return fail(401,'업무 로그인이 필요합니다.');
       // Consume once, tied to this operation. Read role from the still-live session,
       // never from browser input, masked label or a role asserted by the registry.
-      const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND operation=? AND expires>? RETURNING session_id')
-        .bind(await digest(body.grant),body.operation,now).first();
+      const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND operation IN (?,?) AND expires>? RETURNING session_id,operation')
+        .bind(await digest(body.grant),'v3:'+body.operation,body.operation==='approve'?'v3:delegate':'v3:'+body.operation,now).first();
       const account=await lookupSession(db,row?.session_id);
       if(!account)return fail(401,'로그인 상태를 확인하세요.');
       if(!canGrant(account,body.operation))return denied();
-      const role=managementOnly(body.operation)||(body.operation==='approve'&&account.isApprover)?'approver':'operator';
+      const role=row.operation==='v3:delegate'||managementOnly(body.operation)||(body.operation==='approve'&&account.isApprover)?'approver':'operator';
       return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,
         ...(body.operation==='plan'?{approver:account.approver}:{})});
     }
     const user=await session(request,env);
     if(!user)return fail(401,'로그인 시간이 지났습니다. 새 탭에서 다시 로그인한 뒤 이 화면으로 돌아오세요.');
-    if(!canGrant(user,body.operation))return denied();
-    const grant=nonce();
-    await db.batch([
-      db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),
-      db.prepare('INSERT INTO draw_grants(digest,session_id,operation,expires) VALUES (?,?,?,?)').bind(await digest(grant),user.key,body.operation,now+60000)
-    ]);
-    return reply({grant});
+    return fail(403,'보안 정책이 변경되었습니다. 화면을 새로고침하세요.');
   } catch {return unavailable();}
+}
+
+export async function mint(db,user,operation,delegate=false){
+  if(!validOperation(operation)||!canGrant(user,operation)||(delegate&&operation!=='approve'))throw Error('Invalid operation');
+  const grant=nonce(), now=Date.now();
+  await db.batch([
+    db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),
+    db.prepare('INSERT INTO draw_grants(digest,session_id,operation,expires) VALUES (?,?,?,?)')
+      .bind(await digest(grant),user.key,delegate?'v3:delegate':'v3:'+operation,now+60000)
+  ]);
+  return grant;
+}
+export async function principalId(db,email){
+  if(typeof email!=='string'||!/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@korea\.kr$/.test(email)||email.indexOf('@')>64)return null;
+  const row=await db.prepare('SELECT material FROM draw_account_key WHERE slot=1').first();
+  return accountId(row.material,await digest('00draw:account:v1:'+email));
 }
