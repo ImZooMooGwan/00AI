@@ -46,7 +46,7 @@ async function signIn(request, env, action, body) {
   const ip=request.headers.get('CF-Connecting-IP');
   if(ip) headers.set('CF-Connecting-IP',ip);
   const res=await env.ACCOUNT_AUTH.fetch(new Request(note+'/api/auth/'+action,{
-    method:'POST',headers,redirect:'error',body:JSON.stringify(verify?{email,code:body.code}:{email}),
+    method:'POST',headers,redirect:'manual',body:JSON.stringify(verify?{email,code:body.code}:{email}),
     signal:AbortSignal.timeout(18000)
   }));
   if(!res.headers.get('Content-Type')?.includes('application/json')) return unavailable();
@@ -82,9 +82,18 @@ export async function accountApi(request,env){
   const db=env.DRAW_LOGIN;
   try {
     if(action==='health'&&request.method==='GET'){
-      const r=await env.ACCOUNT_AUTH.fetch(new Request(note+'/api/health',{redirect:'error',signal:AbortSignal.timeout(6000)}));
-      const account=r.ok && (await r.json()).auth===true;
-      const storage=!!(await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b').first())?.ready;
+      const [acct,store]=await Promise.allSettled([
+        (async()=>{
+          const r=await env.ACCOUNT_AUTH.fetch(new Request(note+'/api/health',{redirect:'manual',signal:AbortSignal.timeout(6000)}));
+          return r.ok && (await r.json()).auth===true;
+        })(),
+        (async()=>{
+          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b').first();
+          return r?.ready===1;
+        })()
+      ]);
+      const account=acct.status==='fulfilled' && acct.value===true;
+      const storage=store.status==='fulfilled' && store.value===true;
       return reply({ok:account&&storage,account,storage},account&&storage?200:503);
     }
     if(!['request-code','verify-code','logout','grant','consume'].includes(action))return fail(404,'등록되지 않은 경로입니다.');
