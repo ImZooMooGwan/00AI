@@ -1,8 +1,11 @@
 'use strict'
 const restores=new Map(),issues=new Map(),slots=new Map()
 let previewLoading=false,pending=null,serverConfig=null,latestBackup='',deskPassword='',lastError='',report=null
-const records=()=>({schema:'rs-backup/2',log,issues:[...issues],slots:[...slots],pending})
-const findRec=id=>log.find(x=>x.id===id)
+// The previous hash stays sealed even if that round belongs to another project.
+let chainStart='',checkpointSeal=''
+const backupParents=new Map()
+const records=()=>({schema:'rs-backup/3',log,issues:[...issues],slots:[...slots],pending,chainStart,parents:[...backupParents]})
+const findRec=id=>log.find(x=>x.id===id)||backupParents.get(id)
 const currentIssue=r=>issues.get(r?.id)?.at(-1)
 const identity=()=>({scope:'online',org:v('org'),project:v('project')})
 const liveRecord=r=>!!(r?.server&&!r.server.mock&&!r.pre.mock&&r.pre.scope==='online')
@@ -113,7 +116,9 @@ async function previewHash(custom=null){
   if(v('vaultPass').length<10){$('vaultPass').focus();throw Error('복구 암호를 10자 이상 입력하세요.')}
   check(!pending,'먼저 이전 등록 건을 이어서 진행하거나 보관하세요.')
   p.mock=false
-  p.prev=log.at(-1)?.hash||'';p.no=log.length+1
+  p.prev=log.at(-1)?.hash||chainStart;p.no=(log.at(-1)?.pre.no||log.length)+1
+  delete p.backupLink
+  if(p.change)p.backupLink=await Draw.digest(['00DRAW/parent/v1',parentWitness(p,findRec(p.parent))])
   check(!p.groupsPublic||p.q.every(q=>q[0].length<=95),'공개하는 그룹명은 95자 이내로 정리하세요.')
   check(Draw.safeText(p.unit),'표시 단위에 개인정보나 특수문자를 넣을 수 없습니다.')
   await checkPDFText([p.title,p.org,p.method,p.action,p.unit,...(p.groupsPublic?p.q.map(q=>q[0]):[]),...(p.policy==='summary'?[]:p.rows.map(r=>r.code))])
@@ -124,6 +129,11 @@ async function previewHash(custom=null){
   if(p.change||p.action==='추가 추첨')p.move=null
   const reasonCode=v('reasonCode')||(p.change?'선정 포기':p.action==='추가 추첨'?'추가 모집':'')
   const policy=await drawPolicy({org:p.org,project:p.project,round:p.round,dual:ck('dual'),reasonCode})
+  if(policy.office){
+   check(officeReady===policy.office.published,'사업 관리에서 공식 업무 시작을 선택하고 인증을 확인하세요.')
+   check(!p.groupsPublic,'모집유형 실제 명칭을 숨겨 주세요.')
+   check(['generated','summary'].includes(p.policy),'무작위 공개번호 또는 요약 발급을 선택하세요.')
+  }
   p.guard=policy
   DrawLedger.validate(p)
   const register=await registerSummary(p)
@@ -143,19 +153,38 @@ async function previewHash(custom=null){
   '<div class="scroll">'+table(['공개 구분','유효',ord?'배정':'본선정','예비'],preview.groups)+'</div>'+
   (p.policy==='summary'?'<p>공개 명단 생략</p>':'<p class="hint">공개번호 형식　'+E(p.rows.find(r=>!r.x)?.code)+' · 공개 전용 번호인지 확인하세요.</p>')+
   '<p>'+E((policy.managed?'기관 등록 사업':'미등록 개인 업무 · 기관 소속 미확인')+' · '+(policy.dual?'분리 승인 필수':'직접 승인 가능')+' · '+policy.reason+(policy.prior?' · 이전 '+policy.prior:'')+(p.move?' · 이월 본선정 '+p.move[4]+' / 예비 '+p.move[5]:''))+'</p>'+
+  (policy.office?'<p>기관 공식 공고 · '+(policy.office.witness?'입회 서명 필수':'입회 선택')+' · 공개 최소 '+policy.office.minimum+'명 · 결원 처리 '+E(({hold:'중단',transfer:'유형 전환',unfilled:'미충원',renotice:'재공고'})[policy.vacancy.mode])+'</p>':'')+
   '<p>'+E(DrawLedger.summary(p))+'</p>'+
   '<small>입력 봉인값</small><code>'+seals.before+'</code></div>'+
   '<p>승인 후 한 번만 실행합니다. QR 코드로 누구나 '+(p.policy==='summary'?'집계 결과':'선정된 공개번호와 집계 결과')+'를 조회할 수 있습니다.</p>'+
+  (policy.office&&p.round===1?'<details><summary>접수 책임자용 마감 대조 파일</summary><p>이 파일에는 첫 회차 내부 명부와 자격 정보가 포함됩니다. 기관 내부 경로에서만 전달하고 별도 암호를 사용하세요.</p><label>검토 전용 암호<input id="closePassword" type="password" autocomplete="new-password"></label><button id="closeDownload" type="button">마감 대조 파일 암호화 저장</button><p role="status" id="closeStatus"></p></details>':'')+
   '<button id="execute" class="primary">이 조건으로 승인 요청</button>')
+  if($('closeDownload'))$('closeDownload').onclick=async e=>{
+   const button=e.currentTarget,status=$('closeStatus')
+   button.disabled=true
+   try{
+    const pass=v('closePassword')
+    check(pass.length>=10&&pass!==v('vaultPass'),'복구 암호와 다른 10자 이상의 검토 암호를 설정하세요.')
+    const layout=await DrawRules.create(Draw,p,null)
+    check(p.layoutHash===await Draw.digest(layout),'봉인값을 확인하세요.')
+    const bytes=await Papers.protect({schema:'00draw-close/1',p,layout,seal:seals.before},pass)
+    check(button.isConnected&&$('dlg').open,'검토 화면을 다시 여세요.')
+    save(new Blob([bytes]),'내부마감대조_'+seals.before.slice(0,12)+'.rsc')
+    $('closePassword').value=''
+    status.textContent='파일과 암호를 별도로 전달하세요. 조건을 다시 만들면 새 파일로 대조해야 합니다.'
+   }catch(err){status.textContent=err.message}finally{button.disabled=false}
+  }
   $('execute').onclick=()=>{if(wait)return;$('dlg').close();pending={p,seals,key:crypto.randomUUID()};perform()}
  }catch(e){errorBox(e)}finally{previewLoading=false}
 }
-async function checkpoint(label){
- if(!v('vaultPass'))return false
+async function checkpoint(target=pending||log.at(-1)){
+ if(!target||!v('vaultPass'))return false
  try{
-  const data=await Papers.protect(records(),v('vaultPass'))
-  const id=latestBackup||('기록 '+stamp(new Date().toISOString())+' · '+crypto.randomUUID().slice(0,8))
-  await Papers.local('store',id,data);latestBackup=id;return true
+  // Never reuse the same IndexedDB entry across rounds or overwrite a legacy archive.
+  const scoped=roundBackup(target),seal=target.before||target.seals.before
+  const data=await Papers.protect(scoped,v('vaultPass'))
+  const id=(checkpointSeal===seal&&latestBackup)||('회차 '+stamp(new Date().toISOString())+' · '+seal.slice(0,12))
+  await Papers.local('store',id,data);latestBackup=id;checkpointSeal=seal;return true
  }catch{return false}
 }
 function pendingCard(){
@@ -173,7 +202,8 @@ function pendingCard(){
   (o?'<p class="hint">입력 봉인값 <code>'+E(pending.seals.before)+'</code></p>':'')+
   '<p id="pendingInfo">'+guidance+'</p>'+
   (needsApproval&&!dual?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
-  '<button class="primary" id="resume" onclick="perform()">'+label+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
+  '<button class="primary" id="resume" onclick="perform()">'+label+'</button> <button onclick="pauseWork()">이 회차 저장 후 닫기</button>'+
+  (o?'<button id="handoffPending" onclick="handoffDialog(pending)">' + (p.guard?.managed?'이 회차만 인계':'이 회차만 보관') + '</button>':''))
  show('online',true)
 }
 // Reconcile the server-signed plan against the local (possibly restored) copy.
@@ -205,7 +235,12 @@ async function approveOwn(){
   pendingCard()
  }catch(e){errorBox(e)}finally{lock(false);if(o.status==='approved')$('resume')?.focus()}
 }
-async function pauseWork(){if(await saveLog()){pending=null;latestBackup='';pendingCard();refreshScope()}}
+async function pauseWork(){
+ if(!wait&&pending&&await saveCheckpointFile(pending)){
+  if(!log.length){chainStart='';backupParents.clear()}
+  pending=null;latestBackup='';checkpointSeal='';pendingCard();refreshScope()
+ }
+}
 // Check the live signed state before resuming. Looking up a pending task
 // cannot itself reserve randomness, issue a document or allocate a new round.
 async function recoverTask(task){
@@ -234,7 +269,7 @@ async function perform(){
   check((await Draw.seal(p)).before===task.seals.before,'조건이 변경되었습니다. 다시 확인하세요.')
   check(WITH_SERVER&&p.scope==='online'&&p.mock===false,'온라인 추첨만 실행할 수 있습니다.')
   check(v('vaultPass').length>=10,'복구 암호를 입력하세요.')
-  if(p.prev!==(log.at(-1)?.hash||''))throw Error('이력 변경 · 실행 중지')
+  if(p.prev!==(log.at(-1)?.hash||chainStart))throw Error('이력 변경 · 실행 중지')
   let server=null
   if(!serverConfig)serverConfig=await bridge('config')
   check(serverConfig.mock===false,'온라인 발급 설정을 확인하세요.')
@@ -250,10 +285,10 @@ async function perform(){
    if(['drawn','issued'].includes(state.status))server=state
   }
   if(!task.online){
-   if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
+   if(!await checkpoint())check(await saveCheckpointFile(task),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
    task.online=await bridge('plan',{register:await registerSummary(p),proof:await DrawRules.packageProof(Draw,p,parent),parentCode:parent?.server?.code||'',reasonCode:p.guard.reason,dual:p.guard.dual,preflight:true,org:p.org,project:p.project,title:p.title,round:p.round,action:p.action,seal:task.seals.before,groups:groupSizes,requestId:task.key,disclosure:{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}})
    workflow('')
-   if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
+   if(!await checkpoint())check(await saveCheckpointFile(task),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
    pendingCard();$('online').scrollIntoView();return
   }
   if(!server)DrawCapture.start(task.online,task.seals.before)
@@ -285,7 +320,7 @@ async function perform(){
   const rec=await Draw.run(p,parent,server)
   log.push(rec);dirty=true;pending=null;pendingCard()
   slots.set(rec.id,Papers.newIssue(rec));workflow('추첨 완료 · 원본 보관 중')
-  if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
+  if(!await checkpoint(rec))check(await saveCheckpointFile(rec),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
   await issueCurrent(rec)
  }catch(e){
   await DrawCapture.finish(true)
@@ -303,7 +338,7 @@ async function issueCurrent(rec){
    // Keep the exact original bytes in the encrypted backup across a lost response.
    if(!slot.prepared){
     slot.prepared=prepared
-    if(!await checkpoint())check(await saveLog(),'문서 원본을 보관한 뒤 다시 시도하세요.')
+    if(!await checkpoint(rec))check(await saveCheckpointFile(rec),'문서 원본을 보관한 뒤 다시 시도하세요.')
    }
    const evidence=await DrawRules.packageProof(Draw,rec.pre,findRec(rec.pre.parent),rec)
    const s=await bridge('issue',{proof:evidence,media:DrawCapture.get(rec.id)?.hash||'',id:rec.id,manifest,publicResult,reason:slot.reason?'문서 정정 '+slot.version+'차':''})
@@ -312,7 +347,7 @@ async function issueCurrent(rec){
    return s
   })
   issues.set(rec.id,[...(issues.get(rec.id)||[]),a]);slots.delete(rec.id)
-  const persisted=await checkpoint()
+  const persisted=await checkpoint(rec)
   workflow(persisted?'발급 완료 · 이 기기에 암호화 저장됨':'발급 완료 · 창을 닫기 전에 암호화 백업을 받으세요.')
   lastError=''
  }catch(e){lastError=fmtMsg(e);workflow('결과 확정 · 발급 응답 확인 필요. 같은 문서로 상태를 확인하세요.')}
@@ -336,5 +371,26 @@ function correction(){
  if(wait||slots.has(r.id))return errorBox('진행 중인 문서 생성을 먼저 마치세요.')
  try{await checkPDFText([v('correctOrg')])}catch(e){return errorBox(e)}
  if(!v('correctReason')||!Draw.safeText(v('correctOrg')))return errorBox('기관과 정정 사유를 확인하세요.')
- slots.set(r.id,Papers.newIssue(r,a,v('correctOrg'),v('correctReason')));$('dlg').close();await checkpoint();retryIssue()}
+ slots.set(r.id,Papers.newIssue(r,a,v('correctOrg'),v('correctReason')));$('dlg').close();await checkpoint(r);retryIssue()}
 }
+
+let officeReady=''
+async function openOffice(){
+ const ref=new URLSearchParams(location.search).get('office')
+ if(!ref)return
+ const area=document.querySelector('.layout'),msg=$('officeMessage')
+ area.inert=true
+ msg.textContent='기관 승인과 소속·재직·다중 인증 확인 중'
+ try{
+  const res=await fetch('/api/draw-login/secure/readiness',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref}),redirect:'error'})
+  const data=await res.json()
+  check(res.ok&&data.published,data.error||'기관 확인 보류')
+  for(const id of ['org','project']){$(id).value=data[id];$(id).readOnly=true}
+  for(const id of ['publishGroups','dual']){$(id).checked=id==='dual';$(id).disabled=true}
+  $('numberPolicy').value='generated'
+  officeReady=data.published
+  msg.textContent='기관 승인 확인 · '+data.org+' / '+data.project+' · 원장 대조와 분리 승인 필수'
+  area.inert=false
+ }catch{msg.textContent='공식 명부 입력을 보류합니다. 기관 승인과 담당자 인증을 확인한 뒤 다시 접속하세요.'}
+}
+openOffice()

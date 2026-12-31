@@ -19,7 +19,7 @@ td details{margin:0;padding:0;border:0}td summary{font-size:14px;margin-bottom:5
 @media(max-width:550px){h1{font-size:25px}h2,summary{font-size:18px}header{padding:16px 0}nav{gap:10px}nav strong{width:100%}#totals{gap:9px}#totals strong{font-size:22px}}
 </style>
 <header><nav><strong>00 DRAW</strong><a href="/draw/work">추첨 업무</a><a href="/draw/admin">승인 관리</a><a href="/draw/manual">매뉴얼</a><a href="/draw/verify">인증서 조회</a><button id="signOut">로그아웃</button></nav></header>
-<main><h1>사업과 회차 관리</h1><div id="me">권한 확인 중</div><p role="status" id="msg"></p>
+<main><h1>사업과 회차 관리</h1><p>공식 사업의 재직·다중 인증, 접수자료 확인과 독립 보관은 기관 승인 환경에서만 연결됩니다. 공식 공고별 검증 주소를 미리 공개하세요.</p><div id="me">권한 확인 중</div><p role="status" id="msg"></p>
 
 <section><h2>부서별 발급 실적과 비용</h2>
 <div class="grid"><label>연도<select id="year"></select></label><label>기관과 부서<select id="dept"></select></label>
@@ -60,11 +60,23 @@ td details{margin:0;padding:0;border:0}td summary{font-size:14px;margin-bottom:5
 <label>접수 마감(한국 시간)<input name="deadline" type="datetime-local" required></label>
 <label>공개 공고 주소<input type="url" name="url" required maxlength="512" placeholder="https://"></label>
 </div>
-<p><label><input type="checkbox" name="requireLedger" checked> 독립 접수 원장 대조를 봉인 조건으로 적용</label></p>
+<p><label><input type="checkbox" name="requireLedger" checked required> 독립 접수 원장 대조를 봉인 조건으로 적용</label></p>
 <h3>사업 권한과 검토 근거</h3>
 <div class="grid"><label>기관명<input name="org" required maxlength="64"></label><label>부서명<input name="dept" required maxlength="64"></label><label>사업 · 공고 ID<input name="project" required maxlength="60"></label><label>비교 단가(원/회)<input name="rate" type="number" min="0" max="100000000" required value="0"></label><label>검토문서 번호<input name="review" required maxlength="64"></label><label>기관 Ed25519 공개키(선택)<input name="key" maxlength="60" placeholder="SPKI Base64"></label></div>
-<p><label><input type="checkbox" name="dual" checked> 실행자와 다른 승인자 필수</label></p>
+<h3>결원·공개 정책</h3>
+<p>공식 사업은 분리 승인과 독립 원장 대조가 필수입니다. 부서 승인자와 입회자는 별도로 지정하세요. 등록 후에는 정책을 수정할 수 없습니다.</p>
+<input type="hidden" name="dual" value="yes">
+<div class="grid">
+<label>신청 단위<select name="unit"><option value="person">개인</option><option value="family">가족</option></select></label>
+<label>유형별 대기 소진 시<select name="mode"><option value="hold">중단 후 검토</option><option value="unfilled">미충원</option><option value="renotice">재공고</option><option value="transfer">사전 승인된 유형 전환</option></select></label>
+<label>응답 기한(시간)<input name="hours" type="number" min="1" max="8760" value="24" required></label>
+<label>공개 최소 인원<input name="minimum" type="number" min="2" max="1000" value="5" required></label>
+<label>원래 유형 순서<input name="fromGroup" type="number" min="1" max="500" value="1" required></label>
+<label>전환할 유형 순서<input name="toGroup" type="number" min="1" max="500" value="2" required></label></div>
+<p>순서는 등록할 모집유형의 위에서부터 1, 2, 3 순입니다. 전환은 해당 규칙을 공고한 경우만 선택하세요. 인원이 기준에 못 미치면 요약본도 공개를 보류합니다.</p>
+<p><label><input type="checkbox" name="witness"> 발표 전 독립 입회자 서명 필수</label></p>
+<label>이의신청 마감(한국 시간, 비우면 원공고 기한 안내)<input type="datetime-local" name="appealUntil"></label>
 <p><label><input type="checkbox" required name="preflight"> 개인정보 처리 근거·공개 범위·위탁과 국외 이전·보존 및 파기·보안성 검토·장애 복구·추첨 규칙 검토를 마치고 근거 문서를 보관했습니다.</label></p>
 <p>등록 후 정책과 키를 수정할 수 없습니다. 기관 키 등록 시 분리 승인이 필수입니다. 개인키와 비밀번호는 입력하지 마세요.</p><button>사업 등록</button></form></details>
 </div></main>
-<script src="/draw/rules.js?v=40"></script><script src="/draw/registry-client.js?v=40"></script><script src="/draw/verify-client.js?v=40"></script><script src="/draw/assets/console.js?v=40"></script><script src="/draw/session.js?v=40"></script></html>
+<script src="/draw/rules.js?v=50"></script><script src="/draw/registry-client.js?v=50"></script><script src="/draw/verify-client.js?v=50"></script><script src="/draw/assets/console.js?v=50"></script><script src="/draw/session.js?v=50"></script></html>

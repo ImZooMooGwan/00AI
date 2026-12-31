@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const management=location.pathname.replace(/\/$/,'')==='/draw/console';
   const admin = location.pathname.replace(/\/$/, '') === '/draw/admin';
+  const office = new URLSearchParams(location.search).get('office');
   const email = $('email'), code = $('code');
   const addressPattern = /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@korea\.kr$/i;
   const cooldown = 45_000, duration = 600_000;
@@ -10,7 +11,9 @@
   // An address edit must not reset the previous address's resend countdown.
   const issued = new Map();
   $('task').textContent = management?'00 DRAW · 사업 관리':admin ? '00 DRAW · 승인 관리' : '00 DRAW · 추첨 업무';
-  $('roleInfo').textContent = admin ? '승인 관리는 지정된 승인자 전용입니다. 본인 회차는 추첨 업무에서 직접 승인하세요.' : '승인을 요청한 계정으로만 추첨하고 발급할 수 있습니다.';
+  $('roleInfo').textContent = admin ? '승인 관리는 지정된 관리자 전용입니다. 부서 승인자는 사업 관리에서 검토하세요.' :
+    management || office !== null ? '기관 공식 사업은 소속·재직 확인과 추가 인증이 필요합니다.' :
+    '개인 업무의 첫 회차만 허용된 경우에 직접 승인할 수 있습니다. 기관 공식 사업은 사업 관리에서 시작하세요.';
 
   function message(text = '', error = false) {
     $('notice').textContent = error ? '' : text;
@@ -121,7 +124,9 @@
         code.value = '';
         clearInterval(timer);
         message('인증을 마쳤습니다. 업무 화면을 엽니다.');
-        location.replace(management?'/draw/console':admin ? '/draw/admin' : '/draw/work');
+        const target = management ? '/draw/console' : admin ? '/draw/admin' :
+          office === null ? '/draw/work' : /^[a-f0-9]{64}$/.test(office) ? '/draw/work?office='+office : '/draw/console';
+        location.replace(target);
         return;
       }
       showCode(current, now, '인증번호를 요청했습니다. 가장 최근에 받은 00AI 메일을 확인하세요.');

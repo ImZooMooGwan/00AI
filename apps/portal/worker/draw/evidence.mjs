@@ -49,3 +49,18 @@ export async function bindRegister({policy,proof,action,report,guard,rules}){
   '접수 마감본과 유효 인원, 제외 내역을 다시 대조하세요.',409);
  policy.register=await rules.digest(['00DRAW/close/v1',commitment,total,eligible,duplicate,excluded,withdrawn]);
 }
+
+export async function restoreProof(row,one,guard) {
+ if(!row?.proof)return null;
+ const info=JSON.parse(row.proof);
+ if(!info.chunks)return info;
+ const {count,digest,bytes:size}=info.chunks;
+ guard(Number.isSafeInteger(count)&&count>0&&count<=100,'이전 자료 조각 수를 확인하세요.',409);
+ let raw='';
+ for(let i=0;i<count;i++){
+  const item=await one('SELECT content FROM draw_proof_parts WHERE code=? AND digest=? AND part=?',row.code,digest,i);
+  guard(item,'직전 회차 검증 자료 누락',409);raw+=item.content;
+ }
+ guard(bytes(raw).length===size&&await sha(bytes(raw))===digest,'직전 회차 검증 자료 불일치',409);
+ return JSON.parse(raw);
+}

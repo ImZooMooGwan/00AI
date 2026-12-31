@@ -1,3 +1,4 @@
+import {validatePermit} from './office.mjs';
 // Only the 00AI account Worker sends and verifies email codes.
 // Its credentials, account session and user profile never go to the DRAW client.
 const portal = 'https://00ai.kr';
@@ -146,11 +147,18 @@ export async function accountApi(request,env){
       if(!opaque(body.grant))return fail(401,'업무 로그인이 필요합니다.');
       // Consume once, tied to this operation. Read role from the still-live session,
       // never from browser input, masked label or a role asserted by the registry.
+      const grantId=await digest(body.grant);
+      const permit=await db.prepare('SELECT context FROM draw_v5_permits WHERE grant_id=?').bind(grantId).first();
       const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND (operation IN (?,?) OR operation LIKE ?) AND expires>? RETURNING session_id,operation')
         .bind(await digest(body.grant),'v3:'+body.operation,body.operation==='approve'?'v3:delegate':'v3:'+body.operation,'v4:'+body.operation+':%',now).first();
       const account=await lookupSession(db,row?.session_id);
       if(!account)return fail(401,'로그인 상태를 확인하세요.');
       if(!canGrant(account,body.operation))return denied();
+      let official;
+      if(permit){
+        official=JSON.parse(permit.context);
+        try{await validatePermit(env,account,official,body.operation)}catch(e){if(e.status===403)return denied();throw e}
+      }
       // Only portal-issued grants can bind a change to a transferred round.
       // Refresh the department assignment and transfer at consumption time.
       let transfer;
@@ -166,7 +174,7 @@ export async function accountApi(request,env){
         transfer={id,transferId,original:move.original};
       }
       const role=row.operation==='v3:delegate'||managementOnly(body.operation)||(body.operation==='approve'&&account.isApprover)?'approver':'operator';
-      return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,...(transfer?{transfer}:{}),
+      return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,...(official?{binding:official.binding}:{}),...(transfer?{transfer}:{}),
         ...(body.operation==='plan'?{approver:account.approver}:{})});
     }
     const user=await session(request,env);
@@ -175,14 +183,15 @@ export async function accountApi(request,env){
   } catch {return unavailable();}
 }
 
-export async function mint(db,user,operation,delegate=false,transfer=null){
+export async function mint(db,user,operation,delegate=false,transfer=null,permit=null){
   if(transfer&&(!['run','issue'].includes(operation)||![transfer.id,transfer.transferId].every(s=>/^[a-f0-9-]{36}$/.test(s))))throw Error('Invalid transfer');
   if(!validOperation(operation)||!canGrant(user,operation)||(delegate&&operation!=='approve'))throw Error('Invalid operation');
   const grant=nonce(), now=Date.now();
   await db.batch([
     db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),
     db.prepare('INSERT INTO draw_grants(digest,session_id,operation,expires) VALUES (?,?,?,?)')
-      .bind(await digest(grant),user.key,transfer?'v4:'+operation+':'+transfer.id+':'+transfer.transferId:delegate?'v3:delegate':'v3:'+operation,now+60000)
+      .bind(await digest(grant),user.key,transfer?'v4:'+operation+':'+transfer.id+':'+transfer.transferId:delegate?'v3:delegate':'v3:'+operation,now+60000),
+    ...(permit?[db.prepare('INSERT INTO draw_v5_permits(grant_id,context) VALUES(?,?)').bind(await digest(grant),JSON.stringify(permit))]:[])
   ]);
   return grant;
 }

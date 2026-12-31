@@ -12,9 +12,10 @@ const page=await browser.newPage();
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
 const desk=templates({frame:worker('frame.html'),publicPage:worker('public.html'),css:worker('base.css')+worker('ui.css'),issuer:'https://draw-verify.hayahoyeho.chatgpt.site'});
-let dropped=null;
+let dropped=null,allowOffice=false;
 await page.route('**/*',async route=>{
  const path=new URL(route.request().url()).pathname;
+ if(path.endsWith('/secure/readiness'))return route.fulfill(allowOffice?{json:{published:'b'.repeat(64),org:'검증 기관',project:'QA05'}}:{status:403,json:{error:'조직 미승인'}});
  if(path.startsWith('/api/')&&!path.endsWith('/dashboard')){
   const req=route.request();
   const res=await services(req.url(),req.method(),req.postData());
@@ -60,10 +61,23 @@ try{
  await page.goto(target);
  await page.waitForFunction(()=>document.querySelector('#proofState').textContent.includes('순위 일치'),null,{timeout:12000}).catch(async e=>{console.log(await page.locator('#msg').textContent(),await page.locator('#proofState').textContent());throw e});
  console.log('950 applicants, 160 winners + 40 reserves · self approval, digital issue, ZIP and full QR replay passed');
+ const url='https://00ai.kr/draw/work?office='+'a'.repeat(64);
+ await page.goto(url);
+ await page.getByText('공식 명부 입력을 보류합니다.',{exact:false}).waitFor();
+ assert(await page.locator('.layout').evaluate(el=>el.inert));
+ allowOffice=true;
+ await page.goto(url);
+ await page.getByText('기관 승인 확인 · 검증 기관',{exact:false}).waitFor();
+ assert(!await page.locator('.layout').evaluate(el=>el.inert));
+ assert(await page.isDisabled('#dual')&&await page.isChecked('#dual'));
+ assert(await page.isDisabled('#publishGroups')&&!await page.isChecked('#publishGroups'));
+ assert.equal(await page.inputValue('#project'),'QA05');
+ assert.equal(await page.inputValue('#numberPolicy'),'generated');
+ console.log('Office readiness blocks input on denial and fixes official fields on authorization');
  await page.goto('https://00ai.kr/draw/console');await page.locator('#me').getByText('총괄 관리자').waitFor();
  await page.setViewportSize({width:390,height:844});
  await page.goto('https://00ai.kr/draw/verify');assert(await page.locator('#code').isVisible());
- await page.goto('https://00ai.kr/draw/manual');assert.equal(await page.locator('article').count(),6);
+ await page.goto('https://00ai.kr/draw/manual');assert.equal(await page.locator('article').count(),7);assert.match(await page.locator('article').last().innerText(),/발표를 멈춰야 하는 경우/);
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
  console.log('Chrome preview, WebM capture, console and mobile verification entry passed');
 }finally{await browser.close()}

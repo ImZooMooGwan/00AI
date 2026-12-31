@@ -1,7 +1,7 @@
 name: 00 DRAW assurance
 on:
   push:
-    branches: [draw/rea-v4, main]
+    branches: [draw/rea-v4, draw/v5-pilot, main]
     paths:
       - 'apps/draw/**'
       - 'apps/portal/worker/draw/**'
@@ -29,6 +29,9 @@ jobs:
           node tests/ledger.mjs
           node tests/evidence.mjs
           node tests/management.mjs
+          node tests/office-v5.mjs
+          node tests/independent-v5.mjs
+          node tests/load-v5.mjs
           for f in ../portal/public/draw/{*.js,assets/*.js} ../portal/worker/draw/*.mjs; do node --check "$f"; done
       - name: Test DRAW screens in Chrome
         run: |
@@ -37,6 +40,8 @@ jobs:
           node apps/draw/tests/ledger-browser.mjs
           node apps/draw/tests/management-browser.mjs
           node apps/draw/tests/public-v4.mjs
+          node apps/draw/tests/handover-v5.mjs
+          node apps/draw/tests/city-v5.mjs --browser
       - name: Confirm public DRAW site on mobile
         if: github.ref == 'refs/heads/main'
         run: node apps/draw/tests/live.mjs

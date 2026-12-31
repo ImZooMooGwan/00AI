@@ -42,7 +42,7 @@ export function store(db,keys){
   const rev=(prev?.rev||0)+1,doc=json(d),brief=json(mask(d));
   const event=await keys.seal({id:d.id,rev,at:clock(),kind,actor,
     ...(extra.transfer?{transferId:extra.transfer.transferId}:{}),
-    ...(kind==='pending'?{policy,approver:extra.approver}:{}),
+    ...(kind==='pending'?{policy,approver:extra.approver,...(extra.office?{office:true}:{})}:{}),
     ...(kind==='approved'?{approvalMode:d.approvalMode}:{}),
     reason:extra.reason||'',state:await sha(doc),previous:prev?.last||'',issue:extra.entry?await digest(extra.entry):''});
   const last=await digest(event);
@@ -86,7 +86,7 @@ export function store(db,keys){
   ok(d.number?pub&&await digest(pub)===d.publicHash:!pub,'저장된 공개 결과가 일치하지 않습니다.',409);
   return await signedRecord(d,issues,timeline,pub,keys);
  }
- async function plan(b,{actor,approver}){
+ async function plan(b,{actor,approver,binding}){
   const data=planData(b);
   ok(typeof b.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(b.requestId),'요청 키를 확인하세요.');
   const ref=await digest([data.org,data.project,data.round].map(x=>typeof x==='string'?x.normalize('NFKC').toLowerCase().replace(/\s/g,''):x));
@@ -101,15 +101,17 @@ export function store(db,keys){
   const code=rand();
   ok(code!==sample.record.code,'확인코드를 다시 발급하세요.',409);
   const d={...data,id:crypto.randomUUID(),code,mock:false,url:BASE+'/verify/'+code,status:'pending',created:clock()};
-  return await commit(null,d,'pending',actor,{ref,request:b.requestId,approver});
+  return await commit(null,d,'pending',actor,{ref,request:b.requestId,approver,office:!!binding});
  }
  async function change(type,b,user){
   const {actor,role}=user;
+  if(user.binding)ok(user.binding===await digest([type,b]),'기관 요청 서명 대조 실패',403);
   if(type==='plan')return plan(b,user);
   ok(typeof b.id==='string'&&b.id.length===36,'회차 ID를 확인하세요.');
   const prev=await load(b.id);
   const binding=await assignment(b.id);
   let d={...prev.d};
+  if(binding?.office)ok(user.binding&&!(type==='approve'&&(b.self||binding.actor===actor)),'기관 승인 확인이 필요합니다.',403);
   if(type==='revoke'){
    ok(role==='approver','지정 승인자만 회차를 취소할 수 있습니다.',403);
    if(d.status==='revoked')return d;

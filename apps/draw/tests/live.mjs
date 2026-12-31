@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {chromium} from '/tmp/drawqa/node_modules/playwright-core/index.mjs';
 import '../../portal/public/draw/verify-client.js';
 const host='https://00ai.kr',registry='https://draw-verify.hayahoyeho.chatgpt.site/api/';
@@ -12,20 +13,28 @@ let published=false;
 for(let i=0;i<30;i++){
  try{
   const res=await fetch(host+'/draw/manual',{signal:AbortSignal.timeout(16000)});
-  if(res.ok&&(await res.text()).includes('개인별 포함 확인서')){published=true;break}
+  if(res.ok){
+   const html=await res.text();
+   if(html.includes('발표를 멈춰야 하는 경우')&&html.includes('접수 책임자의 1회차 대조')&&html.match(/<article>/g)?.length===7){published=true;break}
+  }
  }catch{}
  await new Promise(r=>setTimeout(r,10000));
 }
 assert(published,'Manual not published');
 const checks=[
- ['/draw/','/draw/manual'],['/draw/verify','공정성 재검증'],['/draw/work','login.js?v=30'],['/draw/admin','login.js?v=30'],['/draw/console','login.js?v=30'],
- ['/draw/rules.js?v=40','globalThis.DrawRules=drawRules();'],['/draw/assets/ledger.js?v=40','DrawLedger'],['/draw/assets/console.js?v=40','dashboard'],['/draw/assets/assure.js?v=40','DrawCapture'],
- ['/draw/registry-client.js?v=40','/secure/'],['/draw/public.js?v=40','showAssurance'],['/draw/assets/manual.pdf','%PDF-']
+ ['/draw/','00 DRAW v5'],['/draw/verify','id="boardBox"'],['/draw/verify','공정성 재검증'],['/draw/work','login.js?v=50'],['/draw/admin','login.js?v=50'],['/draw/console','login.js?v=50'],
+ ['/draw/rules.js?v=50','globalThis.DrawRules=drawRules();'],['/draw/assets/ledger.js?v=50','DrawLedger'],['/draw/assets/console.js?v=50','dashboard'],['/draw/assets/assure.js?v=50','DrawCapture'],
+ ['/draw/registry-client.js?v=50','/secure/'],['/draw/public.js?v=50','showAssurance'],['/draw/assets/desk.js?v=50','closeDownload'],['/draw/login.js?v=50','기관 공식 사업']
 ];
 for(const [path,token] of checks){
  const res=await read(host+path);
  assert((await res.text()).includes(token),path+' missing current marker');
 }
+const pdf=await read(host+'/draw/assets/manual.pdf');
+assert(Buffer.from(await pdf.arrayBuffer()).equals(readFileSync(new URL('../../portal/public/draw/assets/manual.pdf',import.meta.url))),'Manual PDF and release differ');
+const missing=await read(host+'/api/draw-login/secure/board?id='+'0'.repeat(64),{},404);
+assert.equal((await missing.json()).error,'등록 공고를 찾을 수 없습니다.');
+console.log('V5 manual PDF matches, public board route and schema available');
 const health=await (await read(host+'/api/draw-login/health')).json();assert(health.ok&&health.account&&health.storage);
 const state=await (await read(registry+'status?account=1')).json();assert(state.ready&&state.account&&state.signer&&state.database);
 console.log('Authentication, storage and signing service ready');
@@ -50,5 +59,5 @@ try{
  await page.goto(host+'/draw/console');
  assert((await page.locator('#task').textContent()).includes('사업 관리'));
  assert.deepEqual(errors,[]);
- console.log('00ai.kr live v4 checked without signing in, sending mail or creating a draw.');
+ console.log('00ai.kr live v5 checked without signing in, sending mail or creating a draw.');
 }finally{await browser.close()}

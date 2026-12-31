@@ -15,7 +15,7 @@ const stmt=(q,...args)=>{
 };
 const db={prepare:stmt,batch:queries=>{
  sql.exec('BEGIN');try{const result=queries.map(q=>q.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}
-}},env={DRAW_LOGIN:db};
+}},env={DRAW_LEGACY_FIXTURES:()=>true,DRAW_LOGIN:db};
 const origin='https://00ai.kr';
 const who={};
 for(const [i,key] of ['manager','reviewer','operator','next'].entries()){

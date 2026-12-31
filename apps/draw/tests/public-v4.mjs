@@ -65,6 +65,7 @@ const browser=await chromium.launch({...(process.env.DRAW_CHROME?{executablePath
 try{
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const errors=[],requests=[];
+  const boardId='4'.repeat(64);
   let record=issued,mode='chunks';
   page.setDefaultTimeout(8000);
   page.on('pageerror',err=>errors.push(err.message));
@@ -73,6 +74,13 @@ try{
     requests.push(req.url());
     assert.equal(req.method(),'GET');
     const send=json=>route.fulfill({json,headers:{'Access-Control-Allow-Origin':'https://00ai.kr'}});
+    if(path==='/draw/verify')return route.fulfill({contentType:'text/html; charset=utf-8',body:worker('public.html')});
+    if(path==='/api/draw-login/secure/board'){
+      const before=url.searchParams.get('after')==='0';
+      return send({id:boardId,url:'https://agency.invalid/notice',appealUntil:'2027-01-02T04:00:00.000Z',
+        more:before,items:[{seq:before?1:2,round:1,at:Date.now(),attempt:'ddffaabb',seal:'a'.repeat(64),
+        kind:before?'held':'issued',reference:before?null:'c'.repeat(64),code,number:prefix+2}]});
+    }
     if(path==='/api/config')return send(keys.cfg);
     if(path==='/api/record/'+code)return send(record);
     if(path==='/api/draw-login/secure/evidence'){
@@ -159,6 +167,20 @@ try{
   await open();
   await page.waitForFunction(()=>document.querySelector('#msg').classList.contains('bad'));
   assert(!await page.isVisible('#card'));
+  await page.goto('https://00ai.kr/draw/verify?board='+boardId);
+  await page.getByRole('status').filter({hasText:'1건 표시'}).waitFor();
+  assert.match(await page.textContent('#boardItems'),/확인 중단.*기록 대기/);
+  assert.match(await page.textContent('#appeal'),/접수하지 않습니다.*2027/);
+  assert.equal(await page.getByRole('link',{name:'원공고와 접수처 확인'}).getAttribute('href'),'https://agency.invalid/notice');
+  await page.getByRole('button',{name:'다음 기록 더 보기'}).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('status').filter({hasText:'2건 표시'}).waitFor();
+  assert.equal(await page.getByRole('link',{name:'발급 상태 보기'}).getAttribute('href'),'/draw/verify/'+code+'?number='+prefix+2);
+  assert(await page.isHidden('#boardMore'));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto('https://00ai.kr/draw/verify?board=invalid');
+  await page.getByRole('status').filter({hasText:'다시 시도'}).waitFor();
   assert.deepEqual(errors,[]);
+  console.log('390px public board, ARIA statuses, keyboard paging, appeal, held attempts, issued link and errors passed');
   console.log(count+' synthetic applicants, '+chunks.bytes+' bytes in '+chunks.count+' parts: mobile QR, signed statuses, local inclusion, document comparison, chunk validation and recovery passed');
 }finally{await browser.close();}

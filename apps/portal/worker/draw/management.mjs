@@ -165,7 +165,9 @@ async function handover(c){
  const save=create?
   stmt('INSERT INTO draw_transfers(transferId,round_id,original,previous,successor,manager,status,reason,requested,updated) SELECT ?,r.id,r.owner,?,?,?,?,?,?,?'+predicate,transferId,previous,successor,actor,status,reason,now,now,...args):
   stmt("UPDATE draw_transfers SET status=?,reviewer=?,updated=? WHERE transferId=? AND status='pending' AND EXISTS (SELECT 1"+predicate+')',status,actor,now,transferId,...args);
- const [,result]=await db.batch([log,save]);
+ // A handover freezes unused grants atomically, including those minted just before it.
+ const invalidate=stmt("DELETE FROM draw_grants WHERE digest IN (SELECT grant_id FROM draw_v5_permits WHERE json_extract(context,'$.target')=?) AND EXISTS (SELECT 1 FROM draw_transfers WHERE transferId=? AND status=? AND updated=?)",row.id,transferId,status,now);
+ const [,result]=await db.batch([log,save,invalidate]);
  guard(result.meta?.changes===1,'대기 상태와 같은 부서의 인수자 권한을 확인하세요. 발급·취소된 회차는 인계할 수 없습니다.',409);
  return reply({ok:true,transferId,status});
 }

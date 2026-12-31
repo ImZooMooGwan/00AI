@@ -14,6 +14,7 @@ function excel(d){
  const w=XLSX.utils.book_new()
  const [all,ex,valid,a,b,rest]=d.counts
  const meta=[['항목','내용'],['서비스','공공 선정 시스템 00 DRAW'],['문서 구분','추첨 결과 인증서'],['발급번호',d.number],['주최 기관',d.org],['추첨명',d.title],['추첨 ID',d.drawId],['회차',d.round],['추첨 시각',d.time],['최초 발급 시각',d.firstIssued||d.issued],['문서 발급 시각',d.issued],['이전 문서',d.previous||''],['시각 기준',d.online?'발급 서버 (추첨) · 기기 (문서 작성)':'기기 시각'],['방법',d.method],['처리',d.action],['엔진',d.algorithm],['전체',all],['제외',ex],['유효',valid],[d.orderOnly?'배정':'본선정',a],['예비',b],['미배정',rest],['명단 봉인',d.hashes[0]],['설정 봉인',d.hashes[1]],['결과 검증값',d.hashes[2]],['비고',d.note]]
+ if(d.channel)meta.push(['처리 구분',d.channel])
  if(d.online)meta.push(['확인코드',d.code],['발급 내역',d.url],['난수 출처',d.beacon])
  worksheet(w,'발급 정보',meta,[22,90])
  worksheet(w,'공개 결과',[d.heads,...d.rows],d.heads.map(()=>29))
@@ -37,6 +38,7 @@ function bundle(issue){
 async function issue(rec,slot,sign){
  must(rec.pre.scope==='online'&&rec.server&&!rec.pre.mock&&!rec.server.mock,'승인된 온라인 추첨만 발급할 수 있습니다.')
  const d=Draw.publicData(rec,slot)
+ d.channel=rec.pre.guard?.office?'기관 등록 · 분리 승인':rec.pre.guard?.managed?'이전 등록 사업':'개인 업무 · 기관 소속 미확인'
  const xlsx=slot.prepared?decode(slot.prepared.xlsx):excel(d)
  d.hashes[3]=await sha(xlsx)
  const pdf=slot.prepared?decode(slot.prepared.pdf):await makePDF(d)

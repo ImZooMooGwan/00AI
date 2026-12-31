@@ -52,6 +52,7 @@ async function api(endpoint,data=null) {
   return result;
 }
 function clearRecord(){
+  $('officeLink').replaceChildren();
   $('assurance').hidden=$('inclusion').hidden=true;
   for(const id of ['receiptFile','proofFile','videoFile'])$(id).onchange=null;
   $('receiptFile').value='';$('receiptFile').disabled=true;$('receiptClear').onclick=null;
@@ -272,14 +273,24 @@ async function showAssurance(d,cfg){
   async function inspect(proof,version){
    const policy=proof.layout.policy;
    if(policy.prior!==data.prior||policy.dual!==data.dual||previous&&(previous.round+1!==d.round||previous.org!==d.org||previous.project!==d.project))throw Error('회차 연결 불일치');
-   const result=await DrawRules.verifyResult(d,d.publicResult,proof,previous);
+   let previousProof;
+   if(proof.layout.vacancy&&previous){
+    const source=await getEvidence(previous.code);
+    previousProof=source.chunks?await joinProof(previous.code,source.chunks,fresh):source.proof;
+    if(!fresh()||generation!==version)return;
+   }
+   const result=await DrawRules.verifyResult(d,d.publicResult,proof,previous,previousProof);
    if(policy.key&&!await DrawRules.verifyKey(policy.key,data.signature,d))throw Error('등록된 기관 공개키의 승인 서명이 일치하지 않습니다.');
    if(!fresh()||generation!==version)return;
-   const status=result==='summary'?'요약 발급 · 집계 및 난수 순번 일치, 개인별 공개번호 대조 제외':result==='linked'?'직전 회차와 승계·대체 순서 일치':'난수 재계산 및 선정된 공개번호와 순위 일치';
+   const status=result==='summary'?(proof.layout.vacancy?'요약 발급 · 직전 비공개 대기 순번과 연결됨, 개인별 공개번호 대조 제외':'요약 발급 · 집계 및 난수 순번 일치, 개인별 공개번호 대조 제외'):result==='linked'?'직전 회차와 승계·대체 순서 일치':'난수 재계산 및 선정된 공개번호와 순위 일치';
    const historic=d.status==='revoked'||(activeNumber!==null&&activeNumber!==d.number);
    replay(result==='summary'?'집계만 확인':result==='linked'?'연결 순서 일치':'순위 일치',
      status+(historic?'. 이 문서는 현재 효력이 없습니다.':''),historic||result==='summary'?'warn':'ok');
    enableReceipt(d,proof.layout);
+   $('officeLink').replaceChildren();
+   if(policy.office?.version===5&&/^[0-9a-f]{64}$/.test(policy.office.published)){
+    append($('officeLink'),'a','기관 사업 · 회차 기록과 이의신청 안내').href='/draw/verify?board='+policy.office.published;
+   }else set('officeLink',policy.managed?'이전 등록 사업 · v5 기관 확인 대상 아님':'개인 업무 · 기관 소속 미확인');
    notice('proofState',(d.status==='revoked'?'취소된 회차 · ':'')+status+' · '+(policy.managed?'등록 사업':'개인 업무 · 기관 소속 미확인')+
     (policy.key?' · 등록키 승인 서명 일치':'')+
     (policy.register?' · 접수 원장 대조 기록 있음':' · 이번 회차는 접수 원장 대조 기록 없음')+
@@ -287,7 +298,7 @@ async function showAssurance(d,cfg){
    $('saveProof').hidden=false;
    $('saveProof').onclick=()=>{
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify({record:d,proof:{roster:proof.roster,config:proof.config,layout:proof.layout,reveals:proof.reveals},previous,signature:data.signature,media:data.media})],{type:'application/json'}));
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({record:d,proof:{roster:proof.roster,config:proof.config,layout:proof.layout,reveals:proof.reveals},previous,previousProof,signature:data.signature,media:data.media})],{type:'application/json'}));
     a.download='00DRAW-'+d.code+'-proof.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
    };
   }
@@ -641,3 +652,55 @@ if(admin){
   }
 }
 })();
+
+;(()=>{
+ const id=new URLSearchParams(location.search).get('board')
+ if(!id||!document.getElementById('boardBox'))return
+ const el=k=>document.getElementById(k)
+ el('boardBox').hidden=false
+ const labels={started:'등록 시도',held:'확인 중단 · 검토 필요',sealed:'명단과 규칙 봉인',pending:'승인 대기',approved:'승인 완료',waiting:'난수 또는 순번 예약',reserved:'예약 확인',drawn:'선정 완료',publication:'발표 전 확인',issued:'발급 완료',corrected:'정정 발급',revoked:'취소',delayed:'예약 난수 대기','request-approve':'승인 요청','request-run':'실행 요청','request-issue':'발급 요청','request-revoke':'취소 요청'}
+ const fmt=at=>new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})
+ const node=(p,t,text)=>{const e=document.createElement(t);e.textContent=text;p.append(e);return e}
+ let after=0
+ async function next(){
+  el('boardMore').disabled=true
+  try{
+   if(!/^[0-9a-f]{64}$/.test(id))throw Error()
+   const r=await fetch('/api/draw-login/secure/board?id='+id+'&after='+after,{credentials:'omit',cache:'no-store',redirect:'error'})
+   const data=await r.json()
+   if(!r.ok||data.id!==id)throw Error()
+   if(!after){
+    const p=el('appeal')
+    p.replaceChildren()
+    node(p,'strong','누락·자격·순번에 이의가 있나요? ')
+    node(p,'span','공고의 접수처에서 본인 확인 후 접수번호와 이의 사유를 제출하세요. 여기서는 신청을 접수하지 않습니다. ')
+    if(data.appealUntil)node(p,'span','신청 마감 '+fmt(data.appealUntil)+' (한국 시간) · ')
+    else node(p,'span','신청 기한은 원공고에서 확인하세요. ')
+    const url=new URL(data.url)
+    if(url.protocol==='https:'&&!url.username&&!url.password){
+     const a=node(p,'a','원공고와 접수처 확인');a.href=url.href;a.rel='noreferrer noopener'
+    }
+   }
+   for(const item of data.items){
+    if(!(item.seq>after))throw Error()
+    after=item.seq
+    const li=node(el('boardItems'),'li','')
+    node(li,'strong',item.round+'회 · '+(labels[item.kind]||'처리 기록')+(item.reference?'':' · 기록 대기'))
+    node(li,'div',fmt(item.at)+' · 시도 '+item.attempt)
+    if(item.beaconRound)node(li,'div','예약 난수 '+item.beaconRound+' · '+fmt(item.release))
+    if(['issued','corrected','revoked'].includes(item.kind)&&/^[A-F0-9]{18}$/.test(item.code)){
+     node(li,'a','발급 상태 보기').href='/draw/verify/'+item.code+(item.number?'?number='+encodeURIComponent(item.number):'')
+    }
+    const detail=node(li,'details','');node(detail,'summary','봉인값과 기록 참조')
+    node(detail,'p','입력 봉인값 '+item.seal);node(detail,'p','외부 기록 '+(item.reference||'확인 대기'))
+   }
+   el('boardMore').hidden=!data.more
+   el('boardState').textContent=after?'한국 시간 기준 · '+el('boardItems').children.length+'건 표시':'아직 등록을 시작한 회차가 없습니다.'
+  }catch{
+   el('boardState').textContent='기록을 불러오지 못했습니다. 공고 주소를 확인하고 다시 시도하세요.'
+   el('boardMore').hidden=false;el('boardMore').textContent='다시 확인'
+  }finally{el('boardMore').disabled=false}
+ }
+ el('boardMore').onclick=next
+ next()
+})()
