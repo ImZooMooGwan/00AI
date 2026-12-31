@@ -1,7 +1,12 @@
 name: 00 DRAW assurance
 on:
   push:
-    branches: [draw/assurance-v3]
+    branches: [draw/assurance-v3, main]
+    paths:
+      - 'apps/draw/**'
+      - 'apps/portal/worker/draw/**'
+      - 'apps/portal/public/draw/**'
+      - '.github/workflows/draw-assurance.yml'
 permissions:
   contents: read
 jobs:
@@ -26,3 +31,6 @@ jobs:
         run: |
           npm install --prefix /tmp/drawqa --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           node apps/draw/tests/screens.mjs
+      - name: Confirm public DRAW site on mobile
+        if: github.ref == 'refs/heads/draw/assurance-v3'
+        run: node apps/draw/tests/live.mjs
