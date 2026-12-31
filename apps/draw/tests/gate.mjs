@@ -18,7 +18,7 @@ try {
  for (const [data,status,expected] of [[{ok:true,operation:'history'},200,200],[{ok:true,operation:'issue'},200,403],[{probe:true},200,403],[{},401,401],[{},502,503]]){
   globalThis.fetch=async(url,opts)=>{
    assert.equal(url,portal+'/api/draw-login/consume');
-   assert.equal(opts.redirect,'error');
+   assert.equal(opts.redirect,'manual');
    assert.deepEqual(Object.keys(opts.headers),['Content-Type','X-Draw-Exchange']);
    assert.deepEqual(JSON.parse(opts.body),{operation:'history',grant:'f'.repeat(64)});
    return Response.json(data,{status});

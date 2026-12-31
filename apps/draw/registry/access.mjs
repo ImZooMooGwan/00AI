@@ -11,7 +11,7 @@ export async function identity(request){
       request.method!==(operation==='history'?'GET':'POST'))return 403;
   try{
     const res=await fetch(endpoint,{
-      method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Draw-Exchange':'1'},
+      method:'POST',redirect:'manual',headers:{'Content-Type':'application/json','X-Draw-Exchange':'1'},
       body:JSON.stringify({operation,grant}),signal:AbortSignal.timeout(8000)
     });
     if(res.status===401)return 401;
@@ -23,8 +23,8 @@ export async function identity(request){
 export async function authReady(){
   try{
     const [res,probe]=await Promise.all([
-      fetch(portal+'/api/draw-login/health',{redirect:'error',signal:AbortSignal.timeout(8000)}),
-      fetch(endpoint,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Draw-Exchange':'1'},
+      fetch(portal+'/api/draw-login/health',{redirect:'manual',signal:AbortSignal.timeout(8000)}),
+      fetch(endpoint,{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json','X-Draw-Exchange':'1'},
         body:JSON.stringify({probe:true}),signal:AbortSignal.timeout(8000)})
     ]);
     return res.ok && (await res.json()).ok===true && probe.ok && (await probe.json()).probe===true;
