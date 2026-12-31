@@ -52,6 +52,8 @@ async function api(endpoint,data=null) {
   return result;
 }
 function clearRecord(){
+  $('assurance').hidden=true;
+  $('proofFile').value='';$('videoFile').value='';set('videoState','');
   current=null; epoch++; matches=[]; activeNumber=null;
   document.body.removeAttribute('data-result');
   for(const id of ['card','controls','compare','results','latestLink','resultsLink','publicList']) $(id).hidden=true;
@@ -124,6 +126,61 @@ async function validate(d,config,code){
     if(!await DrawTrust.signed(item,config)||!d.result||m.id!==d.id||m.code!==code||m.seal!==d.seal||
        m.indicesHash!==d.result.data.indicesHash||m.mock!==d.mock)throw Error('인증서 서명이 추첨 내역과 일치하지 않습니다.');
   }
+}
+async function showAssurance(d,cfg){
+ const box=$('assurance'),links=$('lineage'),fresh=()=>current===d;
+ box.hidden=false;links.replaceChildren();$('proofTools').hidden=true;
+ notice('proofState','봉인값과 추첨 순번을 재계산하고 있습니다.');
+ try{
+  const res=await fetch('/api/draw-login/secure/evidence?code='+d.code,{cache:'no-store'});
+  if(!res.ok)throw Error('회차 연결 정보를 불러올 수 없습니다.');
+  const data=await res.json();
+  if(!fresh())return;
+  if(data.legacy)return notice('proofState','이전 발급분입니다. 발급 서명과 원본 대조를 이용하세요.','warn');
+  for(const row of data.rounds){
+   const link=append(links,'a',row.round+'회 · '+(labels[row.status]||row.status)+' · '+row.reason);
+   link.href='/draw/verify/'+row.code;
+  }
+  if(!d.publicResult)return notice('proofState','발급 전 회차입니다. '+(data.dual?'별도 승인 필요':'직접 승인 가능'),'warn');
+  $('proofTools').hidden=false;$('saveProof').hidden=true;
+  const previous=data.prior?await api('record/'+data.prior):null;
+  if(previous)await validate(previous,cfg,data.prior);
+  async function inspect(proof){
+   const policy=proof.layout.policy;
+   if(policy.prior!==data.prior||policy.dual!==data.dual||previous&&(previous.round+1!==d.round||previous.org!==d.org||previous.project!==d.project))throw Error('회차 연결 불일치');
+   const result=await DrawRules.verifyResult(d,d.publicResult,proof,previous);
+   if(policy.key&&!await DrawRules.verifyKey(policy.key,data.signature,d))throw Error('등록된 기관 공개키의 승인 서명이 일치하지 않습니다.');
+   if(!fresh())return;
+   const status=result==='summary'?'요약 발급 · 집계 및 난수 순번 일치, 개인별 공개번호 대조 제외':result==='linked'?'직전 회차와 승계·대체 순서 일치':'난수 재계산 및 선정된 공개번호와 순위 일치';
+   notice('proofState',(d.status==='revoked'?'취소된 회차 · ':'')+status+' · '+(policy.managed?'등록 사업':'개인 업무 · 기관 소속 미확인')+
+    (policy.key?' · 등록키 승인 서명 일치':'')+(proof.layout.move?' · 본선정 '+proof.layout.move[4]+'명, 예비 '+proof.layout.move[5]+'명 이월':''),d.status==='revoked'?'warn':'');
+   $('saveProof').hidden=false;
+   $('saveProof').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({record:d,proof,previous,signature:data.signature,media:data.media})],{type:'application/json'}));
+    a.download='00DRAW-'+d.code+'-proof.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+   };
+  }
+  if(!fresh())return;
+  $('proofFile').onchange=async e=>{
+   try{
+    const file=e.target.files[0];if(!file)return;
+    if(file.size>65000000)throw Error('검증 자료 크기 초과');
+    const obj=JSON.parse(await file.text());
+    if(obj.record?.id!==d.id)throw Error('다른 회차입니다.');
+    await inspect(obj.proof);
+   }catch{if(fresh())notice('proofState','제출한 검증자료가 일치하지 않거나 읽을 수 없습니다.','bad');}
+  };
+  $('videoFile').disabled=!data.media;set('videoState',data.media?'발급 시 등록된 영상 검증값과 비교합니다.':'등록된 영상 검증값이 없습니다.');
+  $('videoFile').onchange=async e=>{
+   const f=e.target.files[0];if(!f)return;
+   if(f.size>200000000)return set('videoState','200 MB 이하의 파일을 선택하세요.');
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+   if(fresh())set('videoState',hash===data.media?'발급 시 등록한 영상 파일과 일치합니다.':'영상 파일 불일치');
+  };
+  if(data.proof)await inspect(data.proof);
+  else notice('proofState','자동 대조 자료가 없습니다. 발급기관이 제공한 감사 자료의 proof.json을 선택하세요.','warn');
+ }catch(e){if(fresh())notice('proofState','재검증 미완료 · '+e.message,'bad');}
 }
 function state(tone,title,message){
   $('verdict').className='state '+tone;
@@ -355,6 +412,7 @@ async function lookup(number=null){
     config=cfg;current=data;activeNumber=number;
     if(!admin&&number===null)window.history?.replaceState(null,'','/draw/verify/'+code);
     displayRecord(data,number,assignment);
+    if(!data.mock)showAssurance(data,cfg);
     notice('msg','');
   }catch(e){
     if(v!==epoch)return;

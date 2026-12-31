@@ -115,7 +115,7 @@ function update(keep=false){
  if(m===3){check(idx('teams')||a<=N,'팀 수는 대상 수 이내로 입력하세요.');let t=idx('teams')?Math.ceil(N/a):a;q=Array.from({length:t},(_,i)=>[(i+1)+'팀',Math.floor(N/t)+(i<N%t?1:0),0]);a=N}
  if(m===4){q=v('prizes').split(/\n/).filter(x=>x.trim()).map(x=>{let p=x.split(',');check(p.length===2&&p[0].trim(),'등급, 수량 형식으로 입력하세요.');return [p[0].trim(),number(p[1].trim(),1),0]});check(new Set(q.map(x=>x[0])).size===q.length,'등급 이름이 중복됩니다.');a=q.reduce((s,x)=>s+x[1],0)}
  if(m===1||m===5){
- let counts=new Map();rows.forEach(r=>{if(r.g)counts.set(r.g,(counts.get(r.g)||0)+(!r.x?1:0))});check(pool.every(r=>r.g),'그룹 열과 빈 그룹 값을 확인하세요.');groups=[...counts.keys()];check(groups.length<=500,'그룹은 최대 500개까지 지원합니다.')
+ let counts=new Map();rows.forEach(r=>{if(r.g)counts.set(r.g,(counts.get(r.g)||0)+(!r.x?1:0))});check(pool.every(r=>r.g),'그룹 열과 빈 그룹 값을 확인하세요.');if(m===1&&ck('roll')&&v('specialName')&&!counts.has(v('specialName')))counts.set(v('specialName'),0);groups=[...counts.keys()];check(groups.length<=500,'그룹은 최대 500개까지 지원합니다.')
  let sizes=[...counts.values()],aa=al===2?splitQuota(a,sizes):[],bb=al===2?splitQuota(b,sizes.map((x,i)=>x-aa[i])):[]
  let body=groups.map((g,i)=>{let [x,y]=al===0?qmap.get(g)||[sizes[i]?1:0,0]:al===1?[a,b]:[aa[i],bb[i]]
  if(orderOnly)y=0;

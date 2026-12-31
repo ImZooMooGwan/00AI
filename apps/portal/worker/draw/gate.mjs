@@ -108,6 +108,7 @@ async function secure(request,env){
   if(['예비순위 승계','무작위 대체'].includes(action))guard(prev?.status==='issued'&&b.parentCode===prev.code,'직전 발급 회차와 연결하세요.',409);
   const payload={org,title,action,disclosure,seal,groups,requestId,project:b.project,round};
   await rules.verifyPlan(payload,b.proof,policy);
+  if(prev)guard(prev.org===org&&prev.project===b.project,'이전 공고의 기관명과 사업 ID를 그대로 입력하세요.',409);
   const row=await one('SELECT * FROM draw_rounds WHERE ref=? AND round=?',key,round);
   if(row)guard(row.owner===actor&&row.seal===seal&&row.request===requestId,'이미 봉인된 회차입니다. 기존 이력에서 계속하세요.',409);
   else{

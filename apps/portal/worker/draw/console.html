@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사업 관리 · 00 DRAW</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6fc;color:#172e50;font:15px/1.65 system-ui,sans-serif;margin:0;word-break:keep-all}
+header{background:#102958;color:#fff;padding:24px 0}main,nav{width:min(1140px,94%);margin:auto}nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap}nav strong{font-size:22px;margin-right:auto}nav a{color:white}a{color:#204bba;text-decoration:none;font-weight:700}
+section,details{border:1px solid #dbe4f5;padding:clamp(16px,3vw,28px);background:white;border-radius:17px;margin:18px 0}
+h1{letter-spacing:-1px;margin:26px 0 4px}h2,summary{font-size:20px;font-weight:730;margin:0 0 10px}summary{cursor:pointer}
+p,small{color:#4b6283}button,input,select{font:inherit;border:1px solid #cad8ee;border-radius:9px;padding:9px;max-width:100%}input:not([type=checkbox]),select{width:100%;display:block}button{background:#204ebe;color:white;cursor:pointer;font-weight:bold;padding:9px 16px}button:hover{background:#102958}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px;align-items:end;margin:12px 0}label{font-weight:600}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:13px 12px;border-bottom:1px solid #e6edf8;text-align:left}th{background:#edf3ff}#msg{position:sticky;top:0;background:#fff5d8;padding:10px;color:#694017}#msg:empty{display:none}code{display:block;word-break:break-all;white-space:normal;min-width:210px}#totals strong{font-size:25px;color:#204ebe}
+</style>
+<header><nav><strong>00 DRAW</strong><a href="/draw/work">추첨 업무</a><a href="/draw/admin">승인 관리</a><a href="/draw/manual">매뉴얼</a><a href="/draw/verify">인증서 조회</a><button id="signOut">로그아웃</button></nav></header>
+<main><h1>사업과 회차 관리</h1><div id="me">권한 확인 중</div><p role="status" id="msg"></p>
+<section><h2>부서별 발급 실적</h2><div class="grid"><label>연도<select id="year"></select></label><label>기관과 부서<select id="dept"></select></label><label>선택 범위의 추가 운영비(원)<input id="cost" type="number" min="0" value="0"></label><button id="export">감사 이력 JSON 저장</button></div>
+<div class="grid" id="totals"></div><p>사업 등록 시 입력한 비교 단가 × 유효 발급 회차 수입니다. 정정 발급은 한 회로 계산하며 취소 건은 제외합니다. 운영비는 이 화면에서만 차감합니다. 실제 절감액은 지출 증빙과 대조하세요.</p>
+<div class="scroll" id="departments"></div></section>
+<section><h2>공고별 회차 이력</h2><p id="limit"></p><label>공고 ID 또는 확인코드<input id="query" type="search"></label>
+<div class="scroll" id="rounds"></div></section>
+<section id="assignments"><h2>등록된 사업</h2><div id="projects" class="scroll"></div></section>
+<div id="management" hidden>
+<details><summary>계정 배정 및 권한 회수</summary><form id="member"><div class="grid"><label>공직자 메일<input type="email" name="email" required autocomplete="off"></label><label>기관명<input name="org" required maxlength="64"></label><label>부서명<input name="dept" required maxlength="64"></label><label>부여 권한<select name="role"><option value="operator">실행자</option><option value="reviewer">승인자</option><option value="auditor">감사 조회</option><option value="blocked">권한 회수</option></select></label><button>권한 변경</button></div><p>계정별 한 부서와 하나의 역할을 부여합니다. 변경 즉시 해당 계정의 모든 00 DRAW 세션이 종료됩니다.</p></form></details>
+<details><summary>사업 등록 및 사전 검토</summary><form id="register">
+<div class="grid"><label>기관명<input name="org" required maxlength="64"></label><label>부서명<input name="dept" required maxlength="64"></label><label>사업 · 공고 ID<input name="project" required maxlength="60"></label><label>비교 단가(원/회)<input name="rate" type="number" min="0" max="100000000" required value="0"></label><label>검토문서 번호<input name="review" required maxlength="64"></label><label>기관 Ed25519 공개키(선택)<input name="key" maxlength="60" placeholder="SPKI Base64"></label></div>
+<p><label><input type="checkbox" name="dual" checked> 실행자와 다른 승인자 필수</label></p>
+<p><label><input type="checkbox" required name="preflight"> 개인정보 처리 근거·공개 범위·위탁과 국외 이전·보존 및 파기·보안성 검토·장애 복구·추첨 규칙 검토를 마치고 근거 문서를 보관했습니다.</label></p>
+<p>등록 후 정책과 키를 수정할 수 없습니다. 기관 키 등록 시 분리 승인이 필수입니다. 개인키와 비밀번호는 입력하지 마세요.</p><button>사업 등록</button></form></details>
+</div></main>
+<script src="/draw/rules.js?v=30"></script><script src="/draw/registry-client.js?v=30"></script><script src="/draw/verify-client.js?v=30"></script><script src="/draw/assets/console.js?v=30"></script><script src="/draw/session.js?v=30"></script></html>
