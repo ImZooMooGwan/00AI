@@ -25,6 +25,7 @@ export function verifyOffice(internal,trust,archives=[]){
     check(services.includes(service)&&x.service===service&&x.ok===true&&tag(x.hash)&&
       Number.isSafeInteger(x.at)&&Number.isSafeInteger(x.expires)&&x.expires>x.at&&
       typeof x.challenge==='string'&&x.challenge&&!seen.has(x.challenge),'기관 검증 응답 종류·기한·중복 오류');
+    if('environment' in x)check(x.environment===office.environment,'기관 확인 서비스 운영 환경 불일치');
     const pub=key(trust.services[service]).pub;
     check(verify(null,Buffer.from(digest(['00DRAW/authority/v5',x])),pub,base64(doc.signature)),'기관 증명 서명 불일치');
     seen.add(x.challenge);
@@ -58,6 +59,10 @@ export function verifyOffice(internal,trust,archives=[]){
     if(row.receipt){
       const anchor=stamp(row.receipt,'ANCHOR',{...b,sequence:row.seq});
       check(anchor.immutable===true&&tag(anchor.reference),'독립 보관 근거 누락');
+      if(['storedAt','retainUntil','versionHash'].some(k=>k in anchor)){
+        check(tag(anchor.versionHash)&&Number.isSafeInteger(anchor.storedAt)&&anchor.storedAt>0&&anchor.storedAt<=anchor.at&&
+          Number.isSafeInteger(anchor.retainUntil)&&anchor.retainUntil>anchor.at,'독립 보관 시각 또는 보존 기한 오류');
+      }
       if(b.kind==='waiting'&&b.beaconRound)check(anchor.at<Date.parse(b.release),'난수 공개 전 보관이 입증되지 않습니다.');
     }else gap(r,'독립 보관 응답 미수신');
     const attempt=r+'/'+b.attempt+'/'+b.seal;

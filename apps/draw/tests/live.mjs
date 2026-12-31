@@ -15,15 +15,15 @@ for(let i=0;i<30;i++){
   const res=await fetch(host+'/draw/manual',{signal:AbortSignal.timeout(16000)});
   if(res.ok){
    const html=await res.text();
-   if(html.includes('발표를 멈춰야 하는 경우')&&html.includes('접수 책임자의 1회차 대조')&&html.match(/<article>/g)?.length===7){published=true;break}
+   if(html.includes('기관 공식 사업 준비')&&html.includes('발표를 멈춰야 하는 경우')&&html.includes('접수 책임자의 1회차 대조')&&html.match(/<article>/g)?.length===7){published=true;break}
   }
  }catch{}
  await new Promise(r=>setTimeout(r,10000));
 }
 assert(published,'Manual not published');
 const checks=[
- ['/draw/','00 DRAW v5'],['/draw/verify','id="boardBox"'],['/draw/verify','공정성 재검증'],['/draw/work','login.js?v=50'],['/draw/admin','login.js?v=50'],['/draw/console','login.js?v=50'],
- ['/draw/rules.js?v=50','globalThis.DrawRules=drawRules();'],['/draw/assets/ledger.js?v=50','DrawLedger'],['/draw/assets/console.js?v=50','dashboard'],['/draw/assets/assure.js?v=50','DrawCapture'],
+ ['/draw/staff-review','재직 및 업무 배정 확인서'],['/draw/','00 DRAW v5'],['/draw/verify','id="boardBox"'],['/draw/verify','공정성 재검증'],['/draw/work','login.js?v=50'],['/draw/admin','login.js?v=50'],['/draw/console','login.js?v=50'],
+ ['/draw/rules.js?v=50','globalThis.DrawRules=drawRules();'],['/draw/assets/ledger.js?v=50','DrawLedger'],['/draw/assets/console.js?v=51','agency-enroll'],['/draw/assets/assure.js?v=50','DrawCapture'],
  ['/draw/registry-client.js?v=50','/secure/'],['/draw/public.js?v=50','showAssurance'],['/draw/assets/desk.js?v=50','closeDownload'],['/draw/login.js?v=50','기관 공식 사업']
 ];
 for(const [path,token] of checks){
@@ -32,6 +32,11 @@ for(const [path,token] of checks){
 }
 const pdf=await read(host+'/draw/assets/manual.pdf');
 assert(Buffer.from(await pdf.arrayBuffer()).equals(readFileSync(new URL('../../portal/public/draw/assets/manual.pdf',import.meta.url))),'Manual PDF and release differ');
+const status=await (await read(host+'/api/draw-login/secure/agency-status')).json();
+assert.equal(status.version,'5.1');
+assert.deepEqual(Object.keys(status).sort(),['configured','services','version']);
+assert.equal(status.configured,status.services.AUTHORITY&&status.services.CLOSE&&status.services.ANCHOR);
+console.log('Agency settings',status);
 const missing=await read(host+'/api/draw-login/secure/board?id='+'0'.repeat(64),{},404);
 assert.equal((await missing.json()).error,'등록 공고를 찾을 수 없습니다.');
 console.log('V5 manual PDF matches, public board route and schema available');

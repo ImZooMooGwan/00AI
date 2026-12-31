@@ -30,6 +30,8 @@ jobs:
           node tests/evidence.mjs
           node tests/management.mjs
           node tests/office-v5.mjs
+          node tests/connection-v51.mjs
+          node tests/anchor-v51.mjs
           node tests/independent-v5.mjs
           node tests/load-v5.mjs
           for f in ../portal/public/draw/{*.js,assets/*.js} ../portal/worker/draw/*.mjs; do node --check "$f"; done

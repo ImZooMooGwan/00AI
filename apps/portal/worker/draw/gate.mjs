@@ -1,4 +1,5 @@
-import {board,registerOffice,officeFor,legacyFixture,checkScope,closeCheck,witnessCheck,journal,authenticate,safeDisclosure} from './office.mjs';
+import {connections,readiness} from './connection.mjs';
+import {staffCheck,enroll,probeServices,officePolicy,board,registerOffice,officeFor,legacyFixture,checkScope,closeCheck,witnessCheck,journal,authenticate,safeDisclosure} from './office.mjs';
 import {session,mint,principalId} from './account.mjs';
 import {managementActions,manage,currentTransfer,noticeEntry,noticePolicy} from './management.mjs';
 import {restoreProof,prepareEvidence,publicEvidence,bindRegister} from './evidence.mjs';
@@ -11,7 +12,7 @@ const ref=(o,p)=>rules.digest([clean(o),clean(p).replace(/[-_.·]/g,'')]);
 const guard=(ok,message='해당 작업 권한이 없습니다.',status=403)=>{if(!ok)throw Object.assign(Error(message),{status})};
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});
 const reasonCodes=['최초','추가 모집','선정 포기','자격 변동','오류 정정','공고 변경','기타 사유 기록'];
-const allActions=['readiness','office-export',...managementActions,'recover','policy','dashboard','member','register','plan','approve','issue','run','revoke','history'];
+const allActions=['agency-id','agency-check','agency-enroll','agency-policy','agency-probe','readiness','office-export',...managementActions,'recover','policy','dashboard','member','register','plan','approve','issue','run','revoke','history'];
 const summaryCols='org,project,round,dept,dual,rate,prior,reason,id,code,status,created,issued,seal,media';
 async function forward(db,user,op,payload,delegate=false,transfer=null,permit=null){
  const read=op.startsWith('record/');
@@ -25,10 +26,12 @@ async function forward(db,user,op,payload,delegate=false,transfer=null,permit=nu
  return data;
 }
 async function secure(request,env){
+ env=connections(env);
  const u=new URL(request.url),op=u.pathname.slice('/api/draw-login/secure/'.length),db=env.DRAW_LOGIN;
  guard(u.origin===portal);
  const stmt=(sql,...args)=>args.length?db.prepare(sql).bind(...args):db.prepare(sql);
  const one=(...a)=>stmt(...a).first(),list=async(...a)=>(await stmt(...a).all()).results;
+ if(op==='agency-status'&&request.method==='GET')return reply(readiness(env));
  if(op==='board'&&request.method==='GET')return board({one,list,guard,reply,u});
  if(op==='evidence'&&request.method==='GET'){
   const code=u.searchParams.get('code');guard(validCode(code),'확인코드 오류',400);
@@ -54,6 +57,34 @@ async function secure(request,env){
  guard(b&&typeof b==='object'&&!Array.isArray(b),'요청 형식 오류',400);
  const context={env,user,stmt,one,op,role};
  const history=(row,kind,info,before)=>journal({...context,row,kind,info,before});
+ if((admin||member)&&['archive','transfers','dashboard','history'].includes(op)){
+  const official=await one('SELECT 1 FROM draw_v5_policy v JOIN draw_projects p ON p.ref=v.ref WHERE v.office IS NOT NULL'+
+   (admin?'':' AND p.org=? AND p.dept=?')+' LIMIT 1',...(admin?[]:[member.org,member.dept]));
+  if(official){
+   try{await staffCheck(env,user,member,role)}
+   catch{
+    if(op==='dashboard')return reply({role,org:member?.org,dept:member?.dept,rows:[],projects:[],events:[],totals:[],limited:false,staffPending:true});
+    guard(false,'기관 재직과 추가 인증을 확인한 후 다시 조회하세요.');
+   }
+  }
+ }
+ if(op==='agency-id'){
+  // Enrollment bootstrap for an independently appointed officer. Never accepted as evidence or a grant.
+  return reply({schema:'00draw-account-reference/1',actor,at:Date.now()});
+ }
+ if(op==='agency-check'){
+  guard(admin||['operator','reviewer','auditor'].includes(role));
+  return reply({until:await staffCheck(env,user,member,role)});
+ }
+ if(op==='agency-probe'){
+  guard(admin);return reply(await probeServices(env));
+ }
+ if(op==='agency-enroll'){
+  guard(admin||['reviewer','operator','auditor'].includes(role),'기관 담당자로 배정된 계정만 신청할 수 있습니다.');
+  const email=typeof b.email==='string'?b.email.trim().toLowerCase():'';
+  guard((await principalId(db,email))===user.actor,'로그인한 공직자 메일 주소를 다시 확인하세요.');
+  return reply(await enroll({env,user,member,role,email}));
+ }
  if(op==='readiness'){
   const registered=await one('SELECT * FROM draw_projects WHERE ref=?',b.ref);
   guard(registered&&scope(registered)&&role==='operator');
@@ -105,11 +136,11 @@ async function secure(request,env){
   ]);
   return reply({ok:true});
  }
- if(['register','plan','policy'].includes(op)){
+ if(['agency-policy','register','plan','policy'].includes(op)){
   guard(safe(b.org)&&safe(b.project)&&clean(b.project).replace(/[-_.·]/g,''),'기관과 공고 ID를 확인하세요.',400);
   const key=await ref(b.org,b.project);
   const project=await one('SELECT * FROM draw_projects WHERE ref=?',key);
-  if(op==='register'){
+  if(op==='register'||op==='agency-policy'){
    guard(admin);
    guard(!project&&!(await one('SELECT 1 FROM draw_rounds WHERE ref=?',key)),'이미 등록된 공고입니다.',409);
    guard(safe(b.dept)&&safe(b.review)&&b.preflight===true&&Number.isSafeInteger(b.rate)&&b.rate>=0&&b.rate<=100000000&&typeof b.dual==='boolean','부서, 검토문서 번호, 사전점검, 비용을 확인하세요.',400);
@@ -119,12 +150,16 @@ async function secure(request,env){
    }
    let registration;
    if(b.vacancy!==undefined)guard(rules.validVacancy(b.vacancy),'결원 처리 기준을 확인하세요.',400);
+   const notices=await noticeEntry({b,stmt,key,guard,safe,now,one});
+   const {notice,revision,deadline,url,requireLedger}=b.notice;
+   b.notice={notice,revision,deadline,url:new URL(url).href,requireLedger};
+   if(op==='agency-policy')return reply(await officePolicy({env,project:{...b,ref:key},rule:b.vacancy,b}));
    if(!legacyFixture(env)){
     registration=await registerOffice({env,user,stmt,b,project:{...b,ref:key},rule:b.vacancy});
    }else if(b.vacancy)registration={query:stmt('INSERT INTO draw_v5_policy(ref,rules) VALUES(?,?)',key,JSON.stringify(b.vacancy))};
    await db.batch([
     stmt('INSERT INTO draw_projects(ref,org,project,dept,dual,rate,review,key,created) VALUES(?,?,?,?,?,?,?,?,?)',key,b.org,b.project,b.dept,Number(b.dual||!!b.key),b.rate,b.review,b.key||'',now),
-    ...await noticeEntry({b,stmt,key,guard,safe,now,one}),...(registration?[registration.query]:[]),
+    ...notices,...(registration?[registration.query]:[]),
     audit(op,{ref:key,review:b.review,rate:b.rate})
    ]);
    return reply({ok:true,published:registration?.published});

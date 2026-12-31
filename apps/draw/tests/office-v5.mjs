@@ -109,6 +109,7 @@ for(const service of ['AUTHORITY','CLOSE','ANCHOR','WITNESS']){
    authorityCalls++;
    Object.assign(x,{...input,policy:checkPolicy,active:mode!=='departed',until:mode==='expired'?at-1:at+minutes,
     approved:true,environment:env.DRAW_ENVIRONMENT_ID,approval:input.review,mfa:mode!=='nomfa'});
+   if(input.purpose==='staff-check')x.staffCheck=true;
   }else if(service==='CLOSE'){
    Object.assign(x,{differences:input.roster===expectedRoster?0:1,verifiedRoster:true,sourceApproved:true,
     eligibilityMatched:mode!=='eligibility',previous:input.previous});
@@ -129,6 +130,13 @@ await send(manager,'register',{...registered,witness:false},403);
 for(mode of ['invalid','nomfa','departed','expired'])await send(manager,'register',registered,403);
 mode='';
 const {published:out}=await send(manager,'register',registered);
+assert.equal((await send(writer,'dashboard',{})).projects.length,1);
+mode='departed';
+const locked=await send(writer,'dashboard',{});
+assert(locked.staffPending&&!locked.projects.length&&!locked.rows.length);
+await send(writer,'archive',{},403);
+await send(manager,'history',{},403);
+mode='';
 assert.equal(out,published);
 const guard=await send(writer,'policy',payload);
 assert.deepEqual(guard.office,office);

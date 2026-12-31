@@ -32,6 +32,109 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
   a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
+ const agencyLabels={AUTHORITY:'재직·소속·추가 인증',CLOSE:'접수 마감 대조',ANCHOR:'독립 기록 보관',WITNESS:'입회 서명 · 해당 사업'};
+ const required=['AUTHORITY','CLOSE','ANCHOR'];
+ let settings=null,probe=null;
+ const configured=()=>settings?.configured===true&&required.every(k=>settings.services[k]===true);
+ const enrolledRole=()=>['manager','operator','reviewer','auditor'].includes(data?.role);
+ function renderServices(){
+  const list=$('agencyChecks');list.replaceChildren();
+  for(const [key,label] of Object.entries(agencyLabels)){
+   const cell=make('div',list);make('dt',cell,label);
+   const set=settings?.services[key]===true;
+   const status=make('dd',cell,!settings?'확인 불가':!set?'미설정':!probe?'설정됨 · 점검 전':probe[key]===true?'서명 응답 확인':'응답 확인 실패');
+   if(probe&&set)status.dataset.result=probe[key]===true?'ok':'fail';
+  }
+ }
+ function policyAvailability(){
+  const missingWitness=$('register').elements.witness.checked&&settings?.services.WITNESS!==true;
+  const blocked=!configured()||missingWitness||data?.role!=='manager';
+  $('agencyPolicy').disabled=$('registerSubmit').disabled=blocked;
+  $('policyStatus').textContent=!configured()?'기관 연동 설정 후 검토서 저장과 사업 등록을 진행하세요.':
+    missingWitness?'이 사업은 입회 서명 서비스 설정이 필요합니다.':'';
+ }
+ function agencyControls(){
+  const ready=settings?.services.AUTHORITY===true,manager=data?.role==='manager';
+  $('agencyProbe').hidden=!manager;
+  $('agencyProbe').disabled=!ready||!manager;
+  $('agencyEnroll').hidden=!ready||!enrolledRole();
+  if($('agencyEnroll').hidden)$('agencyEmail').value='';
+  $('agencyGuide').textContent=!ready?
+   '기관 정보화 담당자가 재직 확인 서비스와 검증키를 먼저 연결하세요. 마감 대조와 독립 보관까지 연결해야 사업을 등록할 수 있습니다. 공식 명부는 입력하지 마세요.':
+   !enrolledRole()?'공식 업무를 맡았다면 총괄 관리자에게 소속 부서와 역할 배정을 요청하세요.':
+   '인사 담당자의 재직 확인과 기관의 추가 인증을 마치세요. 입회가 필요한 공고는 입회 서명 서비스도 연결해야 합니다.';
+  policyAvailability();
+ }
+ async function loadAgency(){
+  const button=$('agencyRefresh');
+  button.disabled=true;settings=null;probe=null;
+  $('agencyState').textContent='기관 연동 설정을 확인하고 있습니다.';
+  $('agencyProbeStatus').textContent='';$('agencyEnrollStatus').textContent='';
+  $('agencyChecks').replaceChildren();agencyControls();
+  try{
+   const res=await fetch('/api/draw-login/secure/agency-status',{cache:'no-store',redirect:'error'});
+   const result=await res.json();
+   if(!res.ok||typeof result?.configured!=='boolean'||!Object.keys(agencyLabels).every(k=>typeof result.services?.[k]==='boolean'))throw Error();
+   settings=result;
+   $('agencyState').textContent=configured()?'기본 연동 설정 확인 · 연결 상태와 사업 승인은 별도 확인이 필요합니다.':'공식 사업 보류 · 필수 연동 설정이 필요합니다.';
+  }catch{
+   $('agencyState').textContent='기관 설정을 확인하지 못했습니다. 잠시 후 다시 확인하세요.';
+  }finally{renderServices();agencyControls();button.disabled=false}
+ }
+ $('agencyRefresh').onclick=loadAgency;
+ $('agencyProbe').onclick=async()=>{
+  if(!settings?.services.AUTHORITY||data?.role!=='manager')return;
+  const status=$('agencyProbeStatus');
+  $('agencyRefresh').disabled=$('agencyProbe').disabled=true;
+  probe=null;renderServices();status.textContent='연결된 서비스에 서명 응답을 요청했습니다.';
+  try{
+   const result=await request('agency-probe');
+   if(!result?.services||!required.every(k=>typeof result.services[k]==='boolean'))throw Error();
+   probe=result.services;
+   status.textContent=(Object.keys(agencyLabels).every(k=>!settings.services[k]||probe[k]===true)?
+     '설정된 서비스의 서명 응답을 확인했습니다.':'응답 확인에 실패한 서비스를 정보화 담당자와 점검하세요.')+
+     ' 이 점검으로 담당자의 재직이나 사업 승인이 확인되지는 않습니다.';
+  }catch{status.textContent='서명 응답을 확인하지 못했습니다. 로그인 상태와 기관 연결을 확인하세요.'}
+  finally{renderServices();$('agencyRefresh').disabled=$('agencyProbe').disabled=false}
+ };
+ $('agencyId').onclick=async()=>{
+  $('agencyId').disabled=true;
+  try{
+   const item=await request('agency-id');
+   save(item,'00DRAW-계정대조용.json');
+   $('agencyIdStatus').textContent='내부 대조용입니다. 등록과 권한 부여는 별도 절차가 필요합니다.';
+  }catch{$('agencyIdStatus').textContent='로그인 상태를 다시 확인하세요.'}
+  finally{$('agencyId').disabled=false}
+ };
+ $('agencyCheck').onclick=async()=>{
+  const status=$('agencyEnrollStatus');$('agencyCheck').disabled=true;
+  status.textContent='기관의 서명 기록을 확인하고 있습니다.';
+  try{
+   const item=await request('agency-check');
+   const until=new Date(item.until).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+   status.textContent='재직과 추가 인증 확인 · '+until+'(한국시간)까지 유효합니다. 사업별 승인은 별도입니다.';
+   await refresh().catch(error);
+  }catch{status.textContent='현재 로그인에 대한 재직·추가 인증을 확인할 수 없습니다. 인사·인증 담당자에게 확인하세요.'}
+  finally{$('agencyCheck').disabled=false}
+ };
+ $('agencyEnroll').onsubmit=async e=>{
+  e.preventDefault();
+  const field=$('agencyEmail'),button=$('agencyDownload'),status=$('agencyEnrollStatus');
+  const email=field.value.trim().toLowerCase();field.value='';
+  if(!settings?.services.AUTHORITY||!enrolledRole()||button.disabled)return;
+  if(!/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@korea\.kr$/.test(email)||email.indexOf('@')>64){
+   status.textContent='본인의 @korea.kr 메일 주소를 확인하세요.';field.focus();return;
+  }
+  status.textContent='로그인 계정과 대조하고 있습니다.';field.disabled=button.disabled=true;
+  try{
+   const file=await request('agency-enroll',{email});
+   save(file,'00DRAW-재직확인요청.json');
+   status.textContent='다운로드 목록을 확인하세요. 본인 계정의 내부 검토용 파일입니다.';
+  }catch{status.textContent='요청서를 저장하지 못했습니다. 본인 로그인 주소와 역할 배정을 확인하세요.'}
+  finally{field.value='';field.disabled=button.disabled=false}
+ };
+ window.addEventListener('pagehide',()=>{$('agencyEmail').value=''});
+ $('register').oninput=policyAvailability;
  const fields=['actual','build','cost','migration'];
  const won=n=>n===null?'미산정':fmt(n)+'원';
  const amount=id=>{
@@ -181,8 +284,9 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
  }
  async function refresh(){
   data=await request('dashboard');$('me').textContent=[roleNames[data.role],data.org,data.dept].filter(Boolean).join(' · ');
+  agencyControls();
   $('management').hidden=data.role!=='manager';$('assignments').hidden=!data.projects.length;
-  $('limit').textContent=data.limited?'최근 1,000건만 표시합니다. 연간 집계는 전체 발급 기준입니다.':'확인코드를 누르면 공개 결과와 연결된 회차를 확인할 수 있습니다.';
+  $('limit').textContent=data.staffPending?'기관 재직 확인과 추가 인증을 마친 뒤 새로고침하세요. 현재 사업 목록은 표시되지 않습니다.':data.limited?'최근 1,000건만 표시합니다. 연간 집계는 전체 발급 기준입니다.':'확인코드를 누르면 공개 결과와 연결된 회차를 확인할 수 있습니다.';
   for(const [id,values] of [['year',[year(),...data.totals.map(x=>x.year)]],['dept',['',...data.totals.map(dept)]]]){
    $(id).replaceChildren();for(const v of new Set(values))make('option',$(id),v||'전체').value=v;
   }
@@ -201,6 +305,7 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
  for(const id of ['register','member'])$(id).onsubmit=async e=>{
   e.preventDefault();const form=e.currentTarget,body=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
   if(id==='register'){
+   if(!configured()||data?.role!=='manager'||body.witness&&settings.services.WITNESS!==true){policyAvailability();return}
    const {notice,revision,deadline,url,requireLedger}=body;
    body.vacancy={from:Number(body.fromGroup)-1,to:Number(body.toGroup)-1,mode:body.mode,hours:Number(body.hours)};
    for(const key of ['fromGroup','toGroup','mode','hours'])delete body[key];
@@ -211,6 +316,20 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
    if(!Number.isFinite(at))return error('한국 시간 기준으로 접수 마감일을 입력하세요.');
    for(const k of ['revision','deadline','url','requireLedger'])delete body[k];
    Object.assign(body,{dual:!!body.dual,preflight:!!body.preflight,rate:Number(body.rate),notice:{notice,revision:Number(revision),deadline:new Date(at).toISOString(),url,requireLedger:!!requireLedger}});
+   if(e.submitter===$('agencyPolicy')){
+    const status=$('policyStatus');
+    if($('agencyPolicy').disabled)return;
+    $('agencyPolicy').disabled=$('registerSubmit').disabled=true;
+    status.textContent='공고 조건을 검토하고 있습니다.';
+    let message;
+    try{
+     const file=await request('agency-policy',body);
+     save(file,'00DRAW-공고정책검토.json');
+     message='검토서를 기관 승인 담당자에게 내부 경로로 전달하세요. 조건을 바꾸면 다시 저장하세요. 사업 등록은 별도로 진행합니다.';
+    }catch{message='검토서를 저장하지 못했습니다. 공고 조건과 기관 연동 설정을 확인하세요.'}
+    finally{policyAvailability();if(!$('agencyPolicy').disabled)status.textContent=message}
+    return;
+   }
   }
   if(!confirm(id==='register'?'등록 후 이 공고의 정책을 변경할 수 없습니다. 등록하시겠습니까?':body.email+' 계정의 권한을 변경할까요?'))return;
   try{await request(id,body);form.reset();await refresh();error('저장했습니다.')}catch(e){error(e)}
@@ -231,5 +350,5 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
   $('export').disabled=true;
   try{await exportArchive()}catch(e){$('exportStatus').textContent='저장 중단 · '+e.message}finally{$('export').disabled=false}
  };
- refresh().catch(error);
+ loadAgency();refresh().catch(error);
 })();

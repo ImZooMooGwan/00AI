@@ -1,5 +1,6 @@
 // An official project requires independent institution-controlled services.
 // No browser assertions, environment region hints or handwritten review IDs confer approval.
+import {connections,readiness,purposes} from './connection.mjs';
 import {drawRules} from './rules.mjs';
 const {digest}=drawRules();
 const ensure=(yes,message='기관 승인 또는 재직·추가 인증 확인이 필요합니다.',status=403)=>{
@@ -32,8 +33,17 @@ export async function stamp(env,service,input){
  const pk=await crypto.subtle.importKey('spki',b64(key),'Ed25519',false,['verify']);
  ensure(await crypto.subtle.verify('Ed25519',pk,b64(doc.signature),text.encode(signed)),FAIL);
  const now=Date.now();
- ensure(Number.isSafeInteger(x.at)&&Math.abs(now-x.at)<=60000&&Number.isSafeInteger(x.expires)&&x.expires>now,FAIL);
+ ensure(Number.isSafeInteger(x.at)&&Math.abs(now-x.at)<=60000&&Number.isSafeInteger(x.expires)&&x.expires>now&&x.expires>x.at&&x.expires-x.at<=120000,FAIL);
  return doc;
+}
+export async function staffCheck(env,user,member,role){
+ const input={purpose:'staff-check',actor:user.actor,role,sessionBinding:await digest(['00DRAW/session/v5',user.key]),
+  org:role==='manager'?'':member.org,dept:role==='manager'?'':member.dept};
+ const {body:a}=await stamp(env,'AUTHORITY',input);
+ ensure(a.staffCheck===true&&a.active===true&&a.mfa===true&&a.actor===user.actor&&a.role===role&&
+  a.environment===env.DRAW_ENVIRONMENT_ID&&Number.isSafeInteger(a.until)&&a.until>Date.now()&&
+  (role==='manager'||a.org===input.org&&a.dept===input.dept));
+ return a.until;
 }
 export async function authenticate(env,user,target,operation,role){
  const key=target.ref;
@@ -47,6 +57,7 @@ export async function authenticate(env,user,target,operation,role){
  return {...doc,context};
 }
 export async function validatePermit(env,user,permit,operation){
+ env=connections(env);
  const db=env.DRAW_LOGIN;
  const project=await db.prepare('SELECT * FROM draw_projects WHERE ref=?').bind(permit.ref).first();
  ensure(project&&permit.operation===operation);
@@ -65,12 +76,34 @@ export async function validatePermit(env,user,permit,operation){
  ensure(saved?.office);
  await checkScope({env,user,project,op:operation,role:permit.role,office:JSON.parse(saved.office)});
 }
-export async function registerOffice({env,user,project,rule,b,stmt}){
+export async function probeServices(env){
+ const services={};
+ await Promise.all(purposes.map(async s=>{
+  try{
+   const doc=await stamp(env,s,{purpose:'probe',environment:env.DRAW_ENVIRONMENT_ID});
+   services[s]=doc.body.probe===true&&doc.body.environment===env.DRAW_ENVIRONMENT_ID;
+  }catch{services[s]=false}
+ }));
+ return {services};
+}
+export async function enroll({env,user,member,role,email}){
+ ensure(readiness(env).services.AUTHORITY,'기관 확인 서비스 연결이 필요합니다.',503);
+ const nonce=crypto.randomUUID();
+ const input={purpose:'enroll',environment:env.DRAW_ENVIRONMENT_ID,actor:user.actor,role,
+  org:role==='manager'?'':member.org,dept:role==='manager'?'':member.dept,
+  sessionBinding:await digest(['00DRAW/session/v5',user.key]),
+  mailTag:await digest(['00DRAW/mail/v1',nonce,email]),nonce};
+ const receipt=await stamp(env,'AUTHORITY',input);
+ ensure(receipt.body.enrollment===true&&receipt.body.environment===env.DRAW_ENVIRONMENT_ID&&!receipt.body.approved);
+ return {schema:'00draw-enrollment/1',input,receipt};
+}
+export async function officePolicy({env,project,rule,b}){
+ ensure(readiness(env).configured&&(!b.witness||readiness(env).services.WITNESS),'기관 확인·보관 서비스와 검증키 설정을 확인하세요.',503);
  const {ref}=project;
  const keys=['AUTHORITY','CLOSE','ANCHOR',...(b.witness?['WITNESS']:[])].map(k=>env['DRAW_'+k+'_PUBLIC_KEY']);
  ensure(keys.every(Boolean)&&new Set(keys).size===keys.length,'기관·접수·보관·입회 검증키를 분리해 설정하세요.',503);
  ensure(rule&&b.dual===true&&b.notice?.requireLedger===true,'기관 사업은 분리 승인, 원장 대조, 결원 규칙이 필수입니다.',400);
- const doc=await authenticate(env,user,project,'register','manager');
+
  const published=await digest(['00DRAW/public/v5',ref,b.notice.notice,b.notice.revision]);
  const min=b.minimum??5;
  ensure(Number.isSafeInteger(min)&&min>=2&&min<=1000&&typeof b.witness==='boolean','공개 기준과 입회 여부를 확인하세요.',400);
@@ -78,6 +111,12 @@ export async function registerOffice({env,user,project,rule,b,stmt}){
  const office={...(b.appealUntil?{appealUntil:b.appealUntil}:{}),version:5,published,minimum:min,witness:b.witness,environment:env.DRAW_ENVIRONMENT_ID,
   keys:await digest(keys),unit:b.unit==='family'?'family':'person'};
  const scope={ref,notice:b.notice,review:project.review,office,vacancy:rule,org:project.org,project:project.project,dept:project.dept,approvalKey:b.key||''};
+ return {schema:'00draw-policy/1',scope,hash:await digest(scope)};
+}
+export async function registerOffice({env,user,project,rule,b,stmt}){
+ const {scope}=await officePolicy({env,project,rule,b});
+ const {ref,office}=scope,{published}=office;
+ const doc=await authenticate(env,user,project,'register','manager');
  ensure(doc.body.policy===await digest(scope),'기관 승인 정책과 공고·승계·입회 설정이 다릅니다.');
  return {published,query:stmt('INSERT INTO draw_v5_policy VALUES(?,?,?,?,?)',ref,JSON.stringify(rule),JSON.stringify(office),JSON.stringify({...doc,scope}),published)};
 }
@@ -85,8 +124,13 @@ export async function checkScope({env,user,project,op,role,office}){
  const keys=['AUTHORITY','CLOSE','ANCHOR',...(office.witness?['WITNESS']:[])].map(k=>env['DRAW_'+k+'_PUBLIC_KEY']);
  ensure(await digest(keys)===office.keys&&office.environment===env.DRAW_ENVIRONMENT_ID,'승인된 운영 환경 또는 검증키와 다릅니다.');
  const grant=await authenticate(env,user,project,op,role);
- const original=await env.DRAW_LOGIN.prepare('SELECT signed_registration FROM draw_v5_policy WHERE ref=?').bind(project.ref).first();
- ensure(grant.body.policy===JSON.parse(original.signed_registration).body.policy,'기관 공고의 승인 정책이 달라졌습니다.');
+ const original=await env.DRAW_LOGIN.prepare('SELECT p.rules,p.signed_registration,n.notice,n.url,n.revision,n.deadline,n.require_ledger FROM draw_v5_policy p JOIN draw_notices n ON n.ref=p.ref WHERE p.ref=?').bind(project.ref).first();
+ ensure(original&&project.dual&&original.require_ledger);
+ const {notice,url,revision,deadline}=original;
+ const live={ref:project.ref,org:project.org,project:project.project,review:project.review,dept:project.dept,approvalKey:project.key||'',
+  office,vacancy:JSON.parse(original.rules),notice:{notice,url,revision,deadline,requireLedger:true}};
+ const stored=JSON.parse(original.signed_registration);
+ ensure(grant.body.policy===stored.body.policy&&grant.body.policy===await digest(live)&&grant.body.policy===await digest(stored.scope),'기관 공고의 승인 정책이 달라졌습니다.');
  return {ref:project.ref,operation:op,role};
 }
 export async function saveEvidence(stmt,row,kind,input,doc){

@@ -1,6 +1,6 @@
 # 공공 선정 시스템 00 DRAW
 
-**v5 시범 운영 후보**　[과제별 판정·전환 절차](PILOT-V5.md) · [독립 검증기](INDEPENDENT.md) · [후보판 매뉴얼 7쪽](../portal/public/draw/assets/manual.pdf)
+**v5.1 기관 담당자 연동 준비**　[재직·권한 서명과 독립 보관](agency/README.md) · [재직 확인서 서식](https://00ai.kr/draw/staff-review) ·　[과제별 판정·전환 절차](PILOT-V5.md) · [독립 검증기](INDEPENDENT.md) · [운영 매뉴얼 7쪽](../portal/public/draw/assets/manual.pdf)
 
 아래 서비스 주소에는 현재 운영 버전이 표시된다. 이 브랜치는 기관 연동과 도입 승인 전의 검증용이다.
 

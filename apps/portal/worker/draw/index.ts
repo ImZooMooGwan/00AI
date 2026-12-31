@@ -3,6 +3,7 @@ import {accountApi, session} from "./account.mjs";
 import {gate} from "./gate.mjs";
 import rules from "./rules.mjs?raw";
 import consolePage from "./console.html?raw";
+import staffForm from "./staff.html?raw";
 import manual from "./manual.html?raw";
 import {templates} from "./templates.mjs";
 import login from "./login.html?raw";
@@ -48,6 +49,7 @@ export async function handleDraw(request: Request, url: URL, env: { ASSETS: Fetc
   if (!["GET","HEAD"].includes(request.method)) return new Response(null, {status:405});
   const page = (html:string, status=200) => new Response(request.method === "HEAD" ? null : html,{headers,status});
   if (path === "/draw") return page(home);
+  if (path === "/draw/staff-review") return page(staffForm);
   if (path === "/draw/manual") return page(manual);
   if (path === "/draw/rules.js") return new Response(request.method==="HEAD"?null:rules.replace('export function drawRules','function drawRules')+'\nglobalThis.DrawRules=drawRules();',{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}});
 
