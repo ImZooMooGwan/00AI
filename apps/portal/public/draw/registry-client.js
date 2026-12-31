@@ -3,7 +3,7 @@
 globalThis.drawRequest = async function drawRequest(path, options = {}) {
   const history = /^history(?:\?code=[A-F0-9]{18})?$/.test(path);
   const read = history || /^(?:config|status|drand-status|(?:record|beacon)\/[a-fA-F0-9]{18})$/.test(path);
-  const write = /^(?:plan|approve|run|issue|revoke)$/.test(path);
+  const write = /^(?:plan|approve|run|issue|revoke|recover)$/.test(path);
   if ((!read && !write) || (options.method || 'GET') !== (write ? 'POST' : 'GET')) {
     throw Error('확인코드 또는 요청 경로를 확인하세요.');
   }

@@ -83,7 +83,12 @@ const dept='검토부서',org=p.org;
 const role=(user,role,dep=dept)=>send(manager,'member',{email:user+'@korea.kr',org,dept:dep,role});
 await role('writer','operator');await role('reader','auditor');await role('review','reviewer');await role('other','reviewer','타부서');
 const writer=await auth('writer@korea.kr'),reader=await auth('reader@korea.kr'),review=await auth('review@korea.kr'),other=await auth('other@korea.kr');
-await send(manager,'register',{org,dept,project:p.project,rate:99000,review:'사전검토-1',dual:true,preflight:true});
+const notice=notice=>({notice,revision:0,url:'https://example.org/1',deadline:'2020-01-01T00:00:00.000Z',requireLedger:false});
+await send(manager,'register',{org,dept,notice:notice(p.project),project:p.project,rate:99000,review:'사전검토-1',dual:true,preflight:true});
+await send(manager,'register',{org,dept,notice:{...notice('QA-LEDGER'),requireLedger:true},project:'QA-LEDGER',rate:0,review:'대조',dual:true,preflight:true});
+await send(writer,'plan',{...payload,project:'QA-LEDGER',preflight:true},400);
+await send(manager,'register',{org,dept,notice:{...notice('QA-CLOSE'),deadline:'2099-03-04T00:00:00.000Z'},project:'QA-CLOSE',rate:0,review:'마감',dual:false,preflight:true});
+await send(writer,'policy',{org,project:'QA-CLOSE',round:1},409);
 const policy=await send(writer,'policy',payload);assert(policy.dual&&policy.managed);
 p.guard=policy;p.rules='3.0';p.layoutHash=await Draw.digest(await DrawRules.create(Draw,p));
 Object.assign(payload,{proof:await DrawRules.packageProof(Draw,p),seal:(await Draw.seal(p)).before,preflight:true});
@@ -146,7 +151,7 @@ const proof2=await DrawRules.packageProof(Draw,next,rec,promoted);
 const pub2=Draw.publicData(promoted,{number:'TEST',issued:new Date().toISOString(),version:1});
 assert.equal(await DrawRules.verifyResult(successor,{...pub2,summary:false},proof2,signedRecord),'linked');
 const project2='QA-KEY';
-await send(manager,'register',{org,dept,project:project2,rate:0,review:'내부-2',key:signing.DRAW_PUBLIC_KEY,dual:false,preflight:true});
+await send(manager,'register',{org,dept,notice:notice(project2),project:project2,rate:0,review:'내부-2',key:signing.DRAW_PUBLIC_KEY,dual:false,preflight:true});
 const keyed={...p,project:project2,guard:await send(writer,'policy',{org,project:project2,round:1})};
 keyed.layoutHash=await Draw.digest(await DrawRules.create(Draw,keyed));
 const kp=await send(writer,'plan',{...payload,project:project2,requestId:crypto.randomUUID(),seal:(await Draw.seal(keyed)).before,proof:await DrawRules.packageProof(Draw,keyed)});
@@ -155,13 +160,97 @@ const {sign}=await import('node:crypto');
 const sig=sign(null,Buffer.from(DrawRules.authorization(kp.id,kp.code,kp.seal)),privateKey).toString('base64');
 assert.equal((await send(review,'approve',{id:kp.id,signature:sig})).approvalMode,'designated');
 console.log('Independent verification, priority succession and agency countersignature passed');
+// End-to-end transfer, including the real one-use exchange and issuer audit.
+await role('next','operator');
+const nextUser=await auth('next@korea.kr');
+const request={id:follow.id,code:follow.code,seal:follow.seal,email:'next@korea.kr',reason:'인사이동',checked:true};
+const handover=await send(manager,'handover',request);
+await send(writer,'run',{id:follow.id},409);
+await send(nextUser,'run',{id:follow.id},409);
+const accept={...request,transferId:handover.transferId};
+await send(other,'review-transfer',accept,403);
+await send(review,'review-transfer',accept);
+await send(writer,'run',{id:follow.id},403);
+await send(nextUser,'approve',{id:follow.id,self:true},403);
+assert.equal((await send(nextUser,'run',{id:follow.id})).status,'drawn');
+const movedResult={counts:pub2.counts,groups:pub2.groups,rows:pub2.rows,heads:pub2.heads,orderOnly:pub2.orderOnly,method:pub2.method,summary:false};
+const movedNumber='RS-'+successor.time.slice(0,10).replaceAll('-','')+'-'+follow.id.replaceAll('-','').slice(0,12).toUpperCase()+'-V1';
+const movedManifest={...manifest(1),number:movedNumber,pdfName:movedNumber+'.pdf',xlsxName:movedNumber+'.xlsx'};
+const movedBody={id:follow.id,proof:proof2,manifest:movedManifest,publicResult:movedResult};
+assert.equal((await send(nextUser,'issue',movedBody)).status,'issued');
+const signedEvent=JSON.parse(db.prepare('SELECT event FROM audit WHERE id=? ORDER BY rev DESC LIMIT 1').get(follow.id).event);
+assert.equal(signedEvent.data.transferId,handover.transferId);
+assert.equal(signedEvent.data.actor,(await session(new Request(portal,{headers:{cookie:nextUser}}),env)).actor);
+await role('next','blocked');
+await send(nextUser,'issue',movedBody,401);
+console.log('Handover executes in the successor account and retains the original actor');
 await role('writer','blocked');await send(writer,'dashboard',{},401);
 await send(await auth('writer@korea.kr'),'dashboard',{},403);
 const q=[['특별',5,2],['일반',2,1]];
 assert.deepEqual(DrawRules.transfer(q,[3,7],'특별','일반'),[0,1,5,2,2,2]);assert.deepEqual(q,[['특별',3,0],['일반',4,3]]);
 assert.throws(()=>DrawRules.transfer(q,[1,7],'특별','일반'));
 console.log('Scoped roles, prior round, atomic claim, signed draw, QR proof, modified rows, revocation, dashboard and rollover passed');
+if(process.env.DRAW_RECOVERY==='1')await recoveryChecks();
 globalThis.fetch=real;
+
+async function recoveryChecks(){
+ const resume=await auth('resume@korea.kr');
+ // Drop each acknowledgement after the remote commit. All calls use
+ // temporary keys and separate in-memory databases. No real accounts.
+ const lose=async(operation,body)=>{
+  let reached=false;
+  globalThis.fetch=async(url,opts)=>{
+   const res=await simulatedFetch(url,opts);
+   if(url===BASE+'/api/'+operation&&res.ok){reached=true;throw Error('simulated connection loss')}
+   return res;
+  };
+  try{await send(resume,operation,body,503);assert(reached)}finally{globalThis.fetch=simulatedFetch}
+ };
+ try{
+ for(let i=0;i<10;i++){
+  const test={...p,org:'복구 시험',project:'복구-'+i,salt:Draw.hex(Draw.random(16))};
+  if(!i){
+   test.a=160;test.b=40;
+   test.rows=Array.from({length:950},(_,i)=>({id:'A'+i,name:'비공개이름'+i,g:'',data:[],x:''}));
+   Draw.applyCodes(test,'number');
+  }
+  test.guard=await send(resume,'policy',{org:test.org,project:test.project,round:1});
+  test.layoutHash=await Draw.digest(await DrawRules.create(Draw,test));
+  const b={...payload,org:test.org,project:test.project,requestId:crypto.randomUUID(),groups:[[test.rows.length,test.a+test.b]],proof:await DrawRules.packageProof(Draw,test),seal:(await Draw.seal(test)).before};
+  const restore=()=>send(resume,'recover',{requestId:b.requestId,seal:b.seal});
+  await lose('plan',b);assert.equal((await restore()).status,'locking');
+  const active=await send(resume,'plan',b),id=active.id;
+  assert.equal((await restore()).state.id,id);
+  await lose('approve',{id,self:true});assert.equal((await restore()).state.status,'approved');
+  await send(resume,'approve',{id,self:true});
+  Date.now=()=>emitted(38)+500;
+  await lose('run',{id});const wait=(await restore()).state;
+  assert.equal(wait.status,'waiting');assert.equal(wait.receipt.data.beaconRound,42);
+  Date.now=()=>emitted(42)+100;
+  await lose('run',{id});const fin=(await restore()).state;
+  Date.now=saved;
+  assert.equal(fin.status,'drawn');assert.deepEqual(fin.indices,(await send(resume,'run',{id})).indices);
+  const rec=await Draw.run(test,null,fin),view=Draw.publicData(rec,{issued:new Date().toISOString(),version:1});
+  const num='RS-'+fin.time.slice(0,10).replaceAll('-','')+'-'+id.replaceAll('-','').slice(0,12).toUpperCase()+'-V1';
+  const req={id,publicResult:{counts:view.counts,groups:view.groups,heads:view.heads,rows:view.rows,orderOnly:view.orderOnly,method:view.method,summary:false},
+   proof:await DrawRules.packageProof(Draw,test,null,rec),manifest:{...manifest(1),number:num,pdfName:num+'.pdf',xlsxName:num+'.xlsx'}};
+  await lose('issue',req);
+  const state=(await restore()).state;
+  assert.equal(state.status,'issued');assert.equal(state.number,num);
+  if(i===0){
+   assert.equal(state.publicResult.rows.length,200);
+   assert.equal(state.publicResult.rows.filter(row=>row[1]==='예비').length,40);
+   assert.equal(await audit({record:state,proof:req.proof},signing.DRAW_PUBLIC_KEY,'',async()=>state.beacon),'full');
+  }
+  assert.equal((await send(resume,'issue',req)).number,num);
+  const after=(await restore()).state;
+  assert.equal(after.id,id);assert.equal(after.issues.length,1);
+  for(const kind of ['pending','approved','waiting','drawn','issued'])assert.equal(after.timeline.filter(t=>t.kind===kind).length,1);
+  assert.equal(local.prepare('SELECT count(*) AS n FROM draw_receipts WHERE code=?').get(active.code).n,1);
+ }
+ }finally{Date.now=saved}
+ console.log('50 dropped acknowledgements recovered in 10 in-memory rounds, no duplicate transitions. Independent 950/160+40 replay passed.');
+}
 
 // Supply a disposable account and local issuer to the browser scenario.
 // No browser traffic is forwarded to a real account or registry.

@@ -89,6 +89,12 @@ function deskPlan(){
  }
  return p
 }
+async function registerSummary(p){
+ const data=DrawLedger.summaryData(p)
+ if(!data)return null
+ const {digest,...counts}=data
+ return {...counts,commitment:await DrawRules.digest(['00DRAW/local-close/v1',p.salt,digest])}
+}
 async function previewHash(custom=null){
  if(wait||loading||previewLoading)return
  previewLoading=true
@@ -119,6 +125,9 @@ async function previewHash(custom=null){
   const reasonCode=v('reasonCode')||(p.change?'선정 포기':p.action==='추가 추첨'?'추가 모집':'')
   const policy=await drawPolicy({org:p.org,project:p.project,round:p.round,dual:ck('dual'),reasonCode})
   p.guard=policy
+  DrawLedger.validate(p)
+  const register=await registerSummary(p)
+  if(register)policy.register=await DrawRules.digest(['00DRAW/close/v1',register.commitment,register.total,register.eligible,register.duplicate,register.excluded,register.withdrawn])
   p.layoutHash=await Draw.digest(await DrawRules.create(Draw,p,findRec(p.parent)))
   const seals=await Draw.seal(p),ord=Draw.orderOnly(p),valid=p.rows.filter(r=>!r.x).length
   const preview=Draw.publicData({pre:p,out:[],time:new Date().toISOString()},{issued:new Date().toISOString(),version:1})
@@ -134,6 +143,7 @@ async function previewHash(custom=null){
   '<div class="scroll">'+table(['공개 구분','유효',ord?'배정':'본선정','예비'],preview.groups)+'</div>'+
   (p.policy==='summary'?'<p>공개 명단 생략</p>':'<p class="hint">공개번호 형식　'+E(p.rows.find(r=>!r.x)?.code)+' · 공개 전용 번호인지 확인하세요.</p>')+
   '<p>'+E((policy.managed?'기관 등록 사업':'미등록 개인 업무 · 기관 소속 미확인')+' · '+(policy.dual?'분리 승인 필수':'직접 승인 가능')+' · '+policy.reason+(policy.prior?' · 이전 '+policy.prior:'')+(p.move?' · 이월 본선정 '+p.move[4]+' / 예비 '+p.move[5]:''))+'</p>'+
+  '<p>'+E(DrawLedger.summary(p))+'</p>'+
   '<small>입력 봉인값</small><code>'+seals.before+'</code></div>'+
   '<p>승인 후 한 번만 실행합니다. QR 코드로 누구나 '+(p.policy==='summary'?'집계 결과':'선정된 공개번호와 집계 결과')+'를 조회할 수 있습니다.</p>'+
   '<button id="execute" class="primary">이 조건으로 승인 요청</button>')
@@ -153,15 +163,17 @@ function pendingCard(){
  for(const el of document.querySelectorAll('main aside,#params'))el.inert=!!pending
  if(!pending){html('onlineMsg','');return}
  const p=pending.p,o=pending.online
- const needsApproval=o&&o.status==='pending'
+ const needsApproval=o&&o.status==='pending',dual=p.guard?.dual||pending.transferred
+ const finished=['drawn','issued','revoked'].includes(o?.status)
+ const label=({pending:'승인 상태 확인',approved:'추첨 실행 및 발급',waiting:'예정된 난수 확인',drawn:'확정된 결과로 발급 계속',issued:'기존 발급 이력 확인',revoked:'취소 상태 확인'})[o?.status]||'등록 상태 확인 및 재시도'
  const guidance=!o?'서버 등록을 완료하지 못했습니다. 같은 조건으로 다시 시도하세요.':
-  needsApproval&&p.guard?.dual?'분리 승인 회차입니다. 다른 승인자가 사업 관리에서 확인코드와 봉인값을 대조한 뒤 승인해야 합니다.':needsApproval?'본인 회차는 직접 승인할 수 있습니다. 별도 검토가 필요하면 지정된 승인자에게 확인코드와 입력 봉인값을 전달하고 승인을 기다리세요.':
-  o.status==='approved'?'승인 완료 · 아래 실행 버튼을 눌러 추첨을 시작하세요.':'승인 요청을 등록한 계정으로 이어서 진행하세요.'
+  needsApproval&&dual?'분리 승인 회차입니다. 다른 승인자가 사업 관리에서 확인코드와 봉인값을 대조한 뒤 승인해야 합니다.':needsApproval?'본인 회차는 직접 승인할 수 있습니다. 별도 검토가 필요하면 지정된 승인자에게 확인코드와 입력 봉인값을 전달하고 승인을 기다리세요.':
+  o.status==='approved'?'승인 완료 · 아래 실행 버튼을 눌러 추첨을 시작하세요.':finished?'결과를 다시 추첨하지 않습니다. 발급 이력을 대조하세요.':'등록된 난수 회차로 이어서 진행하세요.'
  html('onlineMsg','<p><b>'+E(p.title)+'</b> · '+E(o?'확인코드 '+o.code:'입력 확정')+'</p>'+
   (o?'<p class="hint">입력 봉인값 <code>'+E(pending.seals.before)+'</code></p>':'')+
   '<p id="pendingInfo">'+guidance+'</p>'+
-  (needsApproval&&!p.guard?.dual?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
-  '<button class="primary" id="resume" onclick="perform()">'+(o?'승인 확인 후 추첨 실행 및 발급':'요청 재시도')+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
+  (needsApproval&&!dual?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
+  '<button class="primary" id="resume" onclick="perform()">'+label+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
  show('online',true)
 }
 // Reconcile the server-signed plan against the local (possibly restored) copy.
@@ -194,6 +206,25 @@ async function approveOwn(){
  }catch(e){errorBox(e)}finally{lock(false);if(o.status==='approved')$('resume')?.focus()}
 }
 async function pauseWork(){if(await saveLog()){pending=null;latestBackup='';pendingCard();refreshScope()}}
+// Check the live signed state before resuming. Looking up a pending task
+// cannot itself reserve randomness, issue a document or allocate a new round.
+async function recoverTask(task){
+ const {state,status,transferred}=await bridge('recover',{requestId:task.key,seal:task.seals.before})
+ if(!state){
+  check(!task.online&&['locking','unregistered'].includes(status),'서버와 보관 기록이 일치하지 않습니다. 등록 상태를 확인하세요.')
+  return null
+ }
+ const cfg=serverConfig||await bridge('config')
+ const p=task.p
+ check(state.mock===false&&await DrawTrust.status(state,cfg)&&state.seal===task.seals.before&&
+  (!task.online||(task.online.id===state.id&&task.online.code===state.code))&&
+  p.org===state.org&&p.project===state.project&&p.title===state.title&&p.round===state.round&&p.action===state.action&&
+  Draw.same(state.groups,Draw.binsFor(p,findRec(p.parent)).map(t=>[t.bin.length,t.a+t.b])),
+  '승인 요청과 발급 대장이 일치하지 않습니다. 원래 백업을 확인하세요.')
+ task.online={id:state.id,code:state.code,status:state.status};task.transferred=!!transferred
+ pendingCard()
+ return state
+}
 async function perform(){
  if(wait||!pending)return
  lock(true)
@@ -207,39 +238,54 @@ async function perform(){
   let server=null
   if(!serverConfig)serverConfig=await bridge('config')
   check(serverConfig.mock===false,'온라인 발급 설정을 확인하세요.')
+  DrawLedger.validate(p)
   const groupSizes=Draw.binsFor(p,parent).map(t=>[t.bin.length,t.a+t.b])
+  const initial=task.online?.status
+  const state=await recoverTask(task)
+  if(state){
+   check(state.status!=='revoked','취소된 회차입니다. 발급 이력을 확인하세요.')
+   if(state.status==='pending'||!initial||(state.status==='approved'&&initial!=='approved')){
+    await checkpoint();pendingCard();return
+   }
+   if(['drawn','issued'].includes(state.status))server=state
+  }
   if(!task.online){
-   if(!await checkpoint())await saveLog()
-   task.online=await bridge('plan',{proof:await DrawRules.packageProof(Draw,p,parent),parentCode:parent?.server?.code||'',reasonCode:p.guard.reason,dual:p.guard.dual,preflight:true,org:p.org,project:p.project,title:p.title,round:p.round,action:p.action,seal:task.seals.before,groups:groupSizes,requestId:task.key,disclosure:{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}})
+   if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
+   task.online=await bridge('plan',{register:await registerSummary(p),proof:await DrawRules.packageProof(Draw,p,parent),parentCode:parent?.server?.code||'',reasonCode:p.guard.reason,dual:p.guard.dual,preflight:true,org:p.org,project:p.project,title:p.title,round:p.round,action:p.action,seal:task.seals.before,groups:groupSizes,requestId:task.key,disclosure:{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}})
    workflow('')
-   if(!await checkpoint())await saveLog()
+   if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
    pendingCard();$('online').scrollIntoView();return
   }
-  DrawCapture.start(task.online,task.seals.before)
+  if(!server)DrawCapture.start(task.online,task.seals.before)
   const tries=28
-  for(let i=0;i<tries;i++){
+  for(let i=0;!server&&i<tries;i++){
    workflow(i?'외부 난수를 확인하고 있습니다. 잠시 기다려 주세요.':'승인 상태를 확인하고 있습니다.')
    server=await bridge('run',{id:task.online.id})
    DrawCapture.mark(server)
    if(server.status!=='waiting')break
-   if(i===tries-1)throw Error(server.message||'난수 대기 중입니다. 같은 회차로 다시 확인하세요.')
+   if(task.online.status!=='waiting'){task.online.status='waiting';await checkpoint();pendingCard()}
+   server=null
+   if(i===tries-1)throw Error('난수 대기 중입니다. 같은 회차로 다시 확인하세요.')
    await new Promise(r=>setTimeout(r,1800))
   }
   check(server.mock===false&&server.id===task.online.id&&['drawn','issued'].includes(server.status)&&await DrawTrust.check(server,serverConfig)&&Draw.same(server.groups,groupSizes),'서명 또는 등록 상태 불일치 · 발급 보류')
   await DrawCapture.finish()
   if(server?.status==='issued'){
-   const existing=await bridge('record/'+server.code)
+   const existing=state?.status==='issued'?state:await bridge('record/'+server.code)
    check(existing.issues?.length&&await DrawTrust.status(existing,serverConfig),'기존 발급 이력 불일치')
    const prev=existing.issues.at(-1).manifest
    const rec=await Draw.run(p,parent,server)
+   const repaired=await bridge('issue',{id:rec.id,reconcileOnly:true,proof:await DrawRules.packageProof(Draw,p,parent,rec)})
+   check(repaired.number===prev.number&&await DrawTrust.signed(repaired,serverConfig),'원본 발급번호가 바뀌었습니다. 다시 확인하세요.')
    const slot=Papers.newIssue(rec,{...prev,firstIssued:existing.issues[0].manifest.issued},p.org,'기존 발급 이력에서 재생성')
-   log.push(rec);dirty=true;pending=null;pendingCard();slots.set(rec.id,slot);lastError='이미 발급된 회차입니다. 이전 백업에서 원본을 복구하거나 새 버전으로 재생성하세요.'
+   slot.requiresCorrection=true
+   log.push(rec);dirty=true;pending=null;pendingCard();slots.set(rec.id,slot);lastError='이미 발급된 회차입니다. 원본이 있는 백업을 먼저 찾아보세요. 새 버전은 명시적으로 정정할 때만 발급합니다.'
    await checkpoint();historyList();openLog(log.length-1);return
   }
   const rec=await Draw.run(p,parent,server)
   log.push(rec);dirty=true;pending=null;pendingCard()
   slots.set(rec.id,Papers.newIssue(rec));workflow('추첨 완료 · 원본 보관 중')
-  if(!await checkpoint())await saveLog()
+  if(!await checkpoint())check(await saveLog(),'복구 자료를 저장하지 못했습니다. 저장 공간을 확인하세요.')
   await issueCurrent(rec)
  }catch(e){
   await DrawCapture.finish(true)
@@ -253,7 +299,12 @@ async function issueCurrent(rec){
  try{
   check(liveRecord(rec),'이전 방식으로 발급한 기록은 조회만 가능합니다.')
   workflow('추첨 완료 · PDF와 엑셀 생성 중')
-  const a=await Papers.issue(rec,slot,async (manifest,publicResult)=>{
+  const a=await Papers.issue(rec,slot,async (manifest,publicResult,prepared)=>{
+   // Keep the exact original bytes in the encrypted backup across a lost response.
+   if(!slot.prepared){
+    slot.prepared=prepared
+    if(!await checkpoint())check(await saveLog(),'문서 원본을 보관한 뒤 다시 시도하세요.')
+   }
    const evidence=await DrawRules.packageProof(Draw,rec.pre,findRec(rec.pre.parent),rec)
    const s=await bridge('issue',{proof:evidence,media:DrawCapture.get(rec.id)?.hash||'',id:rec.id,manifest,publicResult,reason:slot.reason?'문서 정정 '+slot.version+'차':''})
    const cfg=serverConfig||await bridge('config')
@@ -264,11 +315,17 @@ async function issueCurrent(rec){
   const persisted=await checkpoint()
   workflow(persisted?'발급 완료 · 이 기기에 암호화 저장됨':'발급 완료 · 창을 닫기 전에 암호화 백업을 받으세요.')
   lastError=''
- }catch(e){lastError=fmtMsg(e);workflow('결과 확정 · 문서 미발급. 같은 결과로 다시 생성할 수 있습니다.')}
+ }catch(e){lastError=fmtMsg(e);workflow('결과 확정 · 발급 응답 확인 필요. 같은 문서로 상태를 확인하세요.')}
  historyList();openLog(log.indexOf(rec))
 }
 async function retryIssue(){
  if(wait||!cur)return
+ const slot=slots.get(cur.id)
+ if(slot?.requiresCorrection){
+  const reason=prompt('이미 발급된 문서입니다. 원본이 있는 백업을 먼저 확인하세요. 새 버전으로 정정할 때만 내부 사유를 입력하세요.')
+  if(!reason?.trim())return
+  slot.reason=reason.trim().slice(0,120);delete slot.requiresCorrection
+ }
  lock(true);try{await issueCurrent(cur)}finally{lock(false)}
 }
 function correction(){

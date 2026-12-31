@@ -12,15 +12,15 @@ let published=false;
 for(let i=0;i<30;i++){
  try{
   const res=await fetch(host+'/draw/manual',{signal:AbortSignal.timeout(16000)});
-  if(res.ok&&(await res.text()).includes('공정성 재검증')){published=true;break}
+  if(res.ok&&(await res.text()).includes('개인별 포함 확인서')){published=true;break}
  }catch{}
  await new Promise(r=>setTimeout(r,10000));
 }
 assert(published,'Manual not published');
 const checks=[
  ['/draw/','/draw/manual'],['/draw/verify','공정성 재검증'],['/draw/work','login.js?v=30'],['/draw/admin','login.js?v=30'],['/draw/console','login.js?v=30'],
- ['/draw/rules.js?v=30','globalThis.DrawRules=drawRules();'],['/draw/assets/console.js?v=30','dashboard'],['/draw/assets/assure.js?v=30','DrawCapture'],
- ['/draw/registry-client.js?v=30','/secure/'],['/draw/public.js?v=30','showAssurance'],['/draw/assets/manual.pdf','%PDF-']
+ ['/draw/rules.js?v=40','globalThis.DrawRules=drawRules();'],['/draw/assets/ledger.js?v=40','DrawLedger'],['/draw/assets/console.js?v=40','dashboard'],['/draw/assets/assure.js?v=40','DrawCapture'],
+ ['/draw/registry-client.js?v=40','/secure/'],['/draw/public.js?v=40','showAssurance'],['/draw/assets/manual.pdf','%PDF-']
 ];
 for(const [path,token] of checks){
  const res=await read(host+path);
@@ -34,7 +34,7 @@ const d=await (await read(registry+'record/'+c.exampleCode)).json();
 assert(d.mock&&await DrawTrust.status(d,c)&&await DrawTrust.check(d,c));
 assert((await (await read(host+'/api/draw-login/secure/evidence?code='+c.exampleCode)).json()).legacy);
 await read(host+'/api/draw-login/secure/dashboard',{method:'POST',headers:{Origin:host,'Content-Type':'application/json'},body:'{}'},401);
-const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox']});
+const browser=await chromium.launch({...(process.env.DRAW_CHROME?{executablePath:process.env.DRAW_CHROME}:{channel:'chrome'}),args:['--no-sandbox']});
 try{
  const errors=[];
  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
@@ -50,5 +50,5 @@ try{
  await page.goto(host+'/draw/console');
  assert((await page.locator('#task').textContent()).includes('사업 관리'));
  assert.deepEqual(errors,[]);
- console.log('00ai.kr live v3 checked without signing in, sending mail or creating a draw.');
+ console.log('00ai.kr live v4 checked without signing in, sending mail or creating a draw.');
 }finally{await browser.close()}

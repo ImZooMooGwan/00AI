@@ -1,7 +1,7 @@
 name: 00 DRAW assurance
 on:
   push:
-    branches: [draw/assurance-v3, main]
+    branches: [draw/rea-v4, main]
     paths:
       - 'apps/draw/**'
       - 'apps/portal/worker/draw/**'
@@ -25,12 +25,18 @@ jobs:
           node tests/portal.mjs
           node tests/gate.mjs
           node tests/registry.mjs
-          if test -f tests/assurance.mjs; then node tests/assurance.mjs; fi
+          DRAW_RECOVERY=1 node tests/assurance.mjs
+          node tests/ledger.mjs
+          node tests/evidence.mjs
+          node tests/management.mjs
           for f in ../portal/public/draw/{*.js,assets/*.js} ../portal/worker/draw/*.mjs; do node --check "$f"; done
       - name: Test DRAW screens in Chrome
         run: |
           npm install --prefix /tmp/drawqa --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
           node apps/draw/tests/screens.mjs
+          node apps/draw/tests/ledger-browser.mjs
+          node apps/draw/tests/management-browser.mjs
+          node apps/draw/tests/public-v4.mjs
       - name: Confirm public DRAW site on mobile
-        if: github.ref == 'refs/heads/draw/assurance-v3'
+        if: github.ref == 'refs/heads/main'
         run: node apps/draw/tests/live.mjs

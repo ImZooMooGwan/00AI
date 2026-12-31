@@ -146,13 +146,27 @@ export async function accountApi(request,env){
       if(!opaque(body.grant))return fail(401,'업무 로그인이 필요합니다.');
       // Consume once, tied to this operation. Read role from the still-live session,
       // never from browser input, masked label or a role asserted by the registry.
-      const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND operation IN (?,?) AND expires>? RETURNING session_id,operation')
-        .bind(await digest(body.grant),'v3:'+body.operation,body.operation==='approve'?'v3:delegate':'v3:'+body.operation,now).first();
+      const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND (operation IN (?,?) OR operation LIKE ?) AND expires>? RETURNING session_id,operation')
+        .bind(await digest(body.grant),'v3:'+body.operation,body.operation==='approve'?'v3:delegate':'v3:'+body.operation,'v4:'+body.operation+':%',now).first();
       const account=await lookupSession(db,row?.session_id);
       if(!account)return fail(401,'로그인 상태를 확인하세요.');
       if(!canGrant(account,body.operation))return denied();
+      // Only portal-issued grants can bind a change to a transferred round.
+      // Refresh the department assignment and transfer at consumption time.
+      let transfer;
+      if(row.operation.startsWith('v4:')){
+        const [,op,id,transferId]=row.operation.split(':');
+        if(op!==body.operation||!['run','issue'].includes(op))return denied();
+        const move=await db.prepare(
+          "SELECT t.original,t.successor,t.status,t.transferId FROM draw_transfers t JOIN draw_rounds r ON r.id=t.round_id AND r.owner=t.original "+
+          "JOIN draw_members m ON m.actor=t.successor AND m.org=r.org AND m.dept=r.dept AND m.role='operator' "+
+          "WHERE t.round_id=? AND t.seq=(SELECT max(seq) FROM draw_transfers WHERE round_id=? AND status IN ('pending','accepted'))"
+        ).bind(id,id).first();
+        if(!move||move.status!=='accepted'||move.transferId!==transferId||move.successor!==account.actor)return denied();
+        transfer={id,transferId,original:move.original};
+      }
       const role=row.operation==='v3:delegate'||managementOnly(body.operation)||(body.operation==='approve'&&account.isApprover)?'approver':'operator';
-      return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,
+      return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,...(transfer?{transfer}:{}),
         ...(body.operation==='plan'?{approver:account.approver}:{})});
     }
     const user=await session(request,env);
@@ -161,13 +175,14 @@ export async function accountApi(request,env){
   } catch {return unavailable();}
 }
 
-export async function mint(db,user,operation,delegate=false){
+export async function mint(db,user,operation,delegate=false,transfer=null){
+  if(transfer&&(!['run','issue'].includes(operation)||![transfer.id,transfer.transferId].every(s=>/^[a-f0-9-]{36}$/.test(s))))throw Error('Invalid transfer');
   if(!validOperation(operation)||!canGrant(user,operation)||(delegate&&operation!=='approve'))throw Error('Invalid operation');
   const grant=nonce(), now=Date.now();
   await db.batch([
     db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),
     db.prepare('INSERT INTO draw_grants(digest,session_id,operation,expires) VALUES (?,?,?,?)')
-      .bind(await digest(grant),user.key,delegate?'v3:delegate':'v3:'+operation,now+60000)
+      .bind(await digest(grant),user.key,transfer?'v4:'+operation+':'+transfer.id+':'+transfer.transferId:delegate?'v3:delegate':'v3:'+operation,now+60000)
   ]);
   return grant;
 }

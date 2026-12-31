@@ -145,8 +145,8 @@ table.results.four th:nth-child(2){width:19%}
 table.results.four th:nth-child(3){width:22%}
 #pages{margin-top:16px}
 #pages button{font-size:14px;min-height:44px}
-#file{padding:8px;border:1px dashed #94a9ce;background:var(--soft);color:#425779;cursor:pointer}
-#file::file-selector-button{min-height:40px;padding:5px 14px;border:none;border-radius:7px;background:#dee8ff;color:#1c48ba;margin-right:10px;font-weight:650;cursor:pointer}
+input[type="file"]{padding:8px;border:1px dashed #94a9ce;background:var(--soft);color:#425779;cursor:pointer}
+input[type="file"]::file-selector-button{min-height:40px;padding:5px 14px;border:none;border-radius:7px;background:#dee8ff;color:#1c48ba;margin-right:10px;font-weight:650;cursor:pointer}
 #history{margin-top:16px}
 .record{padding:16px 0;border-top:1px solid var(--line)}
 .record>div{flex:1 1 170px}
@@ -252,6 +252,30 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   #code::placeholder{font-size:14px}
   .metrics.three strong{font-size:16px}
 }
+
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.checks section{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.checks h3{font-size:15px}
+.checks strong{display:inline-flex;border-radius:7px;padding:4px 9px;background:var(--soft);color:#425775;font-size:14px}
+.checks strong.ok{color:var(--ok);background:#e6f8f1}
+.checks strong.warn{color:var(--warning);background:#fff5df}
+.checks strong.bad{color:var(--danger);background:#fff0f2}
+.checks p{font-size:14px}
+.checks a[href]{display:inline-flex;align-items:center;font-size:14px;min-height:44px;margin:auto auto -9px 0}
+.checks a:not([href]){display:none}
+.checks a[href]:after{content:"";border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);width:6px;height:6px;margin-left:6px}
+#checkedAt{margin-top:6px}
+#assurance #lineage a{padding:9px 0;min-height:44px;font-size:14px}
+#assurance #lineage{margin:8px 0 12px;gap:0 18px}
+#receiptClear{margin-top:12px}
+#videoState{font-size:14px;margin:7px 0}
+#inclusion p{margin-top:9px}
+#inclusion input:disabled{opacity:.7;cursor:default}
+@media(max-width:660px){
+  .checks{grid-template-columns:1fr;gap:9px;margin-top:16px}
+  .checks section{padding:14px}
+  .checks .bar{gap:5px 12px}
+}
 </style>
 </head>
 <body>
@@ -267,7 +291,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
 <div class="top">
   <span class="kicker" id="kicker">VERIFICATION</span>
   <h1 id="heading">인증서 조회</h1>
-  <p id="intro">확인코드를 입력하면 발급 상태와 추첨 결과를 볼 수 있습니다.</p>
+  <p id="intro">확인코드로 발급 상태와 추첨 결과를 조회하세요. 원본 파일과 개인 확인서는 이 기기에서만 대조합니다.</p>
   <svg class="art" viewBox="0 0 240 160" aria-hidden="true" fill="none">
     <ellipse cx="126" cy="137" rx="88" ry="9" fill="#dbe4fb"/>
     <g transform="rotate(-11 112 78)">
@@ -313,14 +337,33 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
     <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" aria-hidden="true"><path d="M18 2.5 31 8v9.5c0 7.4-6.1 12.9-13 16-6.9-3.1-13-8.6-13-16V8z"/><path id="glyph" d="M18 11v7m0 5v.3"/></svg>
     <div><strong id="status"></strong><p id="proof"></p></div>
   </div>
-  <h2 id="title"></h2>
+  <h2 id="title" tabindex="-1"></h2>
   <p id="issuer"></p>
   <div id="ident"></div>
+  <p id="checkedAt" class="sub"></p>
   <div class="row" id="actions">
     <button id="reload"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9m0-6v6h-6"/></svg>다시 확인</button>
     <a href="#results" class="textAction" id="resultsLink" hidden>추첨 결과<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
     <a href="#compare" class="textAction" id="compareLink">파일 원본 대조<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
     <a id="latestLink" class="textAction" hidden>최신 발급본 확인</a>
+  </div>
+  <div class="checks" aria-label="항목별 확인 결과" role="group">
+    <section aria-labelledby="documentHeading">
+      <div class="bar"><h3 id="documentHeading">문서 효력</h3><strong id="documentState" role="status" aria-labelledby="documentHeading" aria-atomic="true"></strong></div>
+      <p id="documentHelp"></p><a id="documentAction"></a>
+    </section>
+    <section aria-labelledby="replayHeading">
+      <div class="bar"><h3 id="replayHeading">추첨 재현</h3><strong id="replayState" role="status" aria-labelledby="replayHeading" aria-atomic="true"></strong></div>
+      <p id="replayHelp"></p><a id="replayAction"></a>
+    </section>
+    <section aria-labelledby="originalHeading">
+      <div class="bar"><h3 id="originalHeading">파일 원본</h3><strong id="originalState" role="status" aria-labelledby="originalHeading" aria-atomic="true"></strong></div>
+      <p id="originalHelp"></p><a id="originalAction"></a>
+    </section>
+    <section aria-labelledby="personalHeading">
+      <div class="bar"><h3 id="personalHeading">내 신청 포함 여부</h3><strong id="personalState" role="status" aria-labelledby="personalHeading" aria-atomic="true"></strong></div>
+      <p id="personalHelp"></p><a id="personalAction"></a>
+    </section>
   </div>
   <dl id="info"></dl>
   <details><summary>서명 정보와 처리 이력</summary><div id="evidence"></div><ol id="events"></ol></details>
@@ -334,7 +377,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div class="row"><button id="revoke" class="bad">회차 취소</button></div></details>
   <p id="feedback" role="status" class="notice"></p>
 </section>
-<section id="results" class="sheet" hidden>
+<section id="results" class="sheet" hidden tabindex="-1">
   <div class="sectionTitle"><span class="sectionIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 15v-3m4 3V8m4 7v-5"/></svg></span><h2>추첨 결과</h2></div>
   <p id="method" class="sub"></p>
   <div class="metrics" id="counts"></div>
@@ -343,27 +386,37 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div id="publicList" hidden>
     <label for="findNumber">공개번호 찾기</label>
     <input id="findNumber" type="search" placeholder="공개번호를 입력하세요" autocomplete="off" spellcheck="false" maxlength="40">
-    <p id="listSize" class="sub" role="status"></p>
+    <p id="listSize" class="sub" role="status"></p><p class="sub">검색 범위는 공개된 결과입니다. 번호가 보이지 않으면 <a href="#inclusion">내 신청 포함 여부</a>를 확인하세요.</p>
     <div id="list"></div>
     <div class="bar" id="pages"><button id="prevPage">이전</button><span id="pagination" class="sub"></span><button id="nextPage">다음</button></div>
   </div>
 </section>
-<section id="compare" class="sheet" hidden>
+<section id="compare" class="sheet" hidden tabindex="-1">
   <div class="sectionTitle"><span class="sectionIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H5v20h14V7l-5-5zm0 0v6h5M8 14l3 3 5-5"/></svg></span><h2>파일 원본 대조</h2></div>
-  <p class="sub">발급번호를 확인한 뒤 PDF 또는 엑셀 파일을 선택하세요. 문서를 편집하거나 다시 저장하면 원본과 달라질 수 있습니다.</p>
-  <label for="number">대조할 발급번호</label><div class="select"><select id="number"></select></div>
+  <p class="sub">발급번호를 선택하고 해당 PDF 또는 공개 엑셀 파일을 대조하세요. 다른 번호를 선택해도 상단의 문서 효력은 처음 조회한 발급번호를 기준으로 표시합니다.</p>
+  <label for="number">대조할 발급번호</label><div class="select"><select id="number" aria-describedby="validity"></select></div>
   <p id="validity" class="notice"></p>
   <label for="file">파일 선택</label><input type="file" id="file" accept=".pdf,.xlsx">
   <p class="hint"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>파일은 이 기기에서만 검사합니다. 최대 200 MB까지 선택할 수 있습니다.</p>
   <div id="match" class="notice" role="status" aria-live="polite"></div>
   <details><summary>발급 파일 검증값 보기</summary><dl id="hashes"></dl></details>
 </section>
-<section class="sheet" id="assurance" hidden>
+<section class="sheet" id="inclusion" hidden tabindex="-1" aria-labelledby="receiptTitle">
+  <h2 id="receiptTitle">내 신청 포함 여부</h2>
+  <p>접수기관에서 본인 확인 후 받은 개인 확인서(JSON)를 선택하세요. 파일에 적힌 공개번호가 추첨 전에 확정된 대상 명부에 들어 있는지 확인합니다.</p>
+  <p class="sub" id="receiptNote">파일은 서버로 보내지 않습니다. 다른 사람과 공유하지 마세요. 이 검사는 신청자 신원과 자격, 당첨 여부를 판정하지 않습니다.</p>
+  <label for="receiptFile">개인 확인서 선택</label>
+  <input type="file" accept=".json" id="receiptFile" aria-describedby="receiptNote receiptState" disabled>
+  <p id="receiptState" class="notice" role="status" aria-live="polite"></p>
+  <button id="receiptClear" hidden>선택한 확인서 지우기</button>
+  <p class="sub">확인서가 없거나 대조가 되지 않으면 공고의 접수처에 신청 내역과 이의신청 절차를 문의하세요. 접수 증빙과 이 회차의 확인코드를 준비해 주세요.</p>
+</section>
+<section class="sheet" id="assurance" hidden tabindex="-1">
   <h2>공정성 재검증</h2><p id="proofState" role="status" class="notice"></p>
   <div id="lineage" class="row"></div>
   <div id="proofTools" hidden><button id="saveProof">검증 JSON 저장</button>
-  <label for="proofFile">감사 자료의 proof.json 대조</label><input type="file" id="proofFile" accept=".json">
-  <label for="videoFile">진행 영상 원본 대조</label><input type="file" id="videoFile" accept=".webm"><p id="videoState"></p></div>
+  <label for="proofFile">기관이 제공한 검증 자료 대조 (proof.json)</label><input type="file" id="proofFile" accept=".json">
+  <label for="videoFile">진행 영상 원본 대조</label><input type="file" id="videoFile" accept=".webm"><p id="videoState" role="status"></p></div>
   <p class="sub">개인별 자격 및 누락 여부는 발급기관이 보관하는 원명부와 별도로 대조해야 합니다. <a href="/draw/manual">검증 안내</a></p>
 </section>
 <section class="sheet" id="historyCard" hidden>
@@ -376,5 +429,5 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div class="row"><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/">추첨 업무</a><a href="/draw/console">사업 관리</a><a href="/draw/admin">승인 관리</a></div>
 </footer>
 </main>
-<script src="/draw/rules.js?v=30"></script><script src="/draw/registry-client.js?v=30"></script><script src="/draw/verify-client.js?v=30"></script><script src="/draw/public.js?v=30"></script>
+<script src="/draw/rules.js?v=40"></script><script src="/draw/registry-client.js?v=40"></script><script src="/draw/verify-client.js?v=40"></script><script src="/draw/public.js?v=40"></script>
 </body></html>

@@ -52,7 +52,10 @@ async function api(endpoint,data=null) {
   return result;
 }
 function clearRecord(){
-  $('assurance').hidden=true;
+  $('assurance').hidden=$('inclusion').hidden=true;
+  for(const id of ['receiptFile','proofFile','videoFile'])$(id).onchange=null;
+  $('receiptFile').value='';$('receiptFile').disabled=true;$('receiptClear').onclick=null;
+  set('receiptState','');$('saveProof').onclick=null;
   $('proofFile').value='';$('videoFile').value='';set('videoState','');
   current=null; epoch++; matches=[]; activeNumber=null;
   document.body.removeAttribute('data-result');
@@ -127,60 +130,201 @@ async function validate(d,config,code){
        m.indicesHash!==d.result.data.indicesHash||m.mock!==d.mock)throw Error('인증서 서명이 추첨 내역과 일치하지 않습니다.');
   }
 }
+// Each result covers one question. Never infer file equality or eligibility from a valid signature.
+function panel(key, state, help, tone='', target='', action='') {
+  const link=$(key+'Action'),label=$(key+'State');
+  label.className=tone;
+  label.textContent=state;
+  set(key+'Help',help);
+  if(target)link.setAttribute('href',target);
+  else link.removeAttribute('href');
+  link.textContent=action;
+}
+function replay(state, help, tone='') {
+  panel('replay',state,help,tone,$('assurance').hidden?'':'#assurance','재검증 자료 보기');
+}
+function original(state, help, tone='') {
+  panel('original',state,help,tone,$('compare').hidden?'':'#compare','원본 파일 대조하기');
+}
+function personal(state, help, tone='') {
+  panel('personal',state,help,tone,'#inclusion','개인 확인서 대조 안내');
+}
+function resetReceipt(message) {
+  $('receiptFile').disabled=true;
+  $('receiptFile').value='';
+  $('receiptFile').onchange=null;
+  $('receiptClear').onclick=null;
+  $('receiptClear').hidden=true;
+  notice('receiptState',message,'warn');
+  personal('미확인',message);
+}
+function enableReceipt(d, layout) {
+  const input=$('receiptFile'),clear=$('receiptClear');
+  if(d.status!=='issued'||(activeNumber!==null&&activeNumber!==d.number)){
+    resetReceipt('현재 유효한 최신 발급본을 확인하세요.');
+    return;
+  }
+  if(layout.removed!==-1){
+    resetReceipt('승계·대체 회차입니다. 처음 추첨한 회차에서 대조하세요.');
+    return;
+  }
+  if(typeof layout.policy.register!=='string'||!/^[a-f0-9]{64}$/.test(layout.policy.register)){
+    resetReceipt('이 회차에는 접수 원장 대조 기록이 없습니다. 접수처에 문의하세요.');
+    return;
+  }
+  function reset() {
+    input.value='';
+    clear.hidden=true;
+    notice('receiptState','개인 확인서를 선택하면 이 기기에서 명부를 대조합니다.');
+    personal('확인서 필요','본인 확인 후 받은 개인 확인서를 선택하세요.');
+  }
+  input.disabled=false;
+  clear.onclick=()=>{reset();input.focus();};
+  input.onchange=async()=>{
+    const f=input.files[0],fresh=()=>current===d&&input.files[0]===f&&!input.disabled;
+    if(!f)return reset();
+    clear.hidden=false;
+    personal('대조 중','이 회차의 추첨 대상 명부를 확인하고 있습니다.');
+    notice('receiptState','개인 확인서를 대조하고 있습니다.');
+    try{
+      if(f.size>4096||!f.name.toLowerCase().endsWith('.json'))throw Error();
+      const r=JSON.parse(await f.text());
+      if(r.schema!=='00DRAW/inclusion/1'||r.code!==d.code||r.seal!==d.seal||
+        typeof r.ticket!=='string'||!/^[A-Za-z0-9가-힣][A-Za-z0-9가-힣_.-]{0,35}$/.test(r.ticket)||
+        typeof r.nonce!=='string'||!/^[a-f0-9]{64}$/.test(r.nonce))throw Error();
+      const entry=await DrawRules.digest(['00DRAW/code',r.nonce,r.ticket]);
+      if(!layout.slots.some(group=>group.includes(entry)))throw Error();
+      if(!fresh())return;
+      personal('확인서 번호 포함','접수기관이 알려 준 본인 공개번호와 대조하세요.','ok');
+      notice('receiptState','공개번호 '+r.ticket+' · 추첨 대상 명부에 포함되어 있습니다. 접수기관이 안내한 본인 번호와 대조하세요.','ok');
+    }catch{
+      if(!fresh())return;
+      personal('대조 불가','누락이나 탈락으로 판단할 수 없습니다. 접수처에 문의하세요.','warn');
+      notice('receiptState','이 회차의 명부와 대조할 수 없습니다. 회차와 개인 확인서 파일을 확인한 뒤 접수처에 문의하세요.','warn');
+    }
+  };
+  reset();
+}
+async function getEvidence(code,part) {
+  const path='/api/draw-login/secure/evidence?code='+code+(part===undefined?'':'&part='+part);
+  const res=await fetch(path,{cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(25000)});
+  if(!res.ok)throw Error('검증 자료를 불러올 수 없습니다.');
+  return res.json();
+}
+async function joinProof(code, chunks, fresh) {
+  const {count,bytes,digest}=chunks;
+  const invalid=()=>Error('분할 자료 검증 오류');
+  if(!Number.isSafeInteger(count)||count<1||count>256||!Number.isSafeInteger(bytes)||bytes<1||
+     bytes>32*1024*1024||typeof digest!=='string'||!/^[a-f0-9]{64}$/.test(digest))throw invalid();
+  const parts=[];
+  let chars=0;
+  for(let i=0;i<count;i+=4){
+    if(!fresh())return;
+    const group=await Promise.all(Array.from({length:Math.min(4,count-i)},(_,j)=>getEvidence(code,i+j)));
+    if(!fresh())return;
+    for(const p of group){
+      if(p?.part!==parts.length||typeof p.text!=='string'||!p.text.length||(chars+=p.text.length)>bytes)throw invalid();
+      parts.push(p.text);
+    }
+    notice('proofState','검증 자료를 불러오는 중입니다. '+parts.length+' / '+count);
+  }
+  const raw=parts.join(''),data=new TextEncoder().encode(raw);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(data.length!==bytes||hash!==digest)throw invalid();
+  return JSON.parse(raw);
+}
 async function showAssurance(d,cfg){
  const box=$('assurance'),links=$('lineage'),fresh=()=>current===d;
+ let generation=0;
  box.hidden=false;links.replaceChildren();$('proofTools').hidden=true;
- notice('proofState','봉인값과 추첨 순번을 재계산하고 있습니다.');
+ function pending(){
+  $('saveProof').hidden=true;$('saveProof').onclick=null;
+  replay('확인 중','추첨 당시 조건으로 순서를 다시 계산합니다.');
+  notice('proofState','봉인값과 추첨 순번을 재계산하고 있습니다.');
+  resetReceipt('추첨 재현이 끝나면 대조할 수 있습니다.');
+ }
+ function incomplete(message,tone='warn'){
+  notice('proofState',message,tone);
+  replay('재현 미완료',message,tone);
+  resetReceipt('검증 자료를 대조한 뒤 다시 확인하세요.');
+ }
+ pending();
  try{
-  const res=await fetch('/api/draw-login/secure/evidence?code='+d.code,{cache:'no-store'});
-  if(!res.ok)throw Error('회차 연결 정보를 불러올 수 없습니다.');
-  const data=await res.json();
+  const data=await getEvidence(d.code);
   if(!fresh())return;
-  if(data.legacy)return notice('proofState','이전 발급분입니다. 발급 서명과 원본 대조를 이용하세요.','warn');
+  if(data.legacy){
+    replay('이전 발급분','서명과 발급번호를 확인하고 원본 파일을 대조하세요.','warn');
+    resetReceipt('이전 발급분은 접수기관에 문의하세요.');
+    return notice('proofState','이전 발급분입니다. 발급 서명과 원본 대조를 이용하세요.','warn');
+  }
   for(const row of data.rounds){
+   if(!codePattern.test(row.code))throw Error('회차 연결 정보를 확인하세요.');
    const link=append(links,'a',row.round+'회 · '+(labels[row.status]||row.status)+' · '+row.reason);
    link.href='/draw/verify/'+row.code;
   }
-  if(!d.publicResult)return notice('proofState','발급 전 회차입니다. '+(data.dual?'별도 승인 필요':'직접 승인 가능'),'warn');
-  $('proofTools').hidden=false;$('saveProof').hidden=true;
+  if(!d.publicResult){
+    replay('결과 없음','발급 상태와 처리 이력을 확인하세요.');
+    resetReceipt('유효한 인증서 발급 후 대조할 수 있습니다.');
+    return notice('proofState','발급된 추첨 결과가 없습니다. '+(data.dual?'별도 승인 필요':'직접 승인 가능'),'warn');
+  }
   const previous=data.prior?await api('record/'+data.prior):null;
   if(previous)await validate(previous,cfg,data.prior);
-  async function inspect(proof){
+  async function inspect(proof,version){
    const policy=proof.layout.policy;
    if(policy.prior!==data.prior||policy.dual!==data.dual||previous&&(previous.round+1!==d.round||previous.org!==d.org||previous.project!==d.project))throw Error('회차 연결 불일치');
    const result=await DrawRules.verifyResult(d,d.publicResult,proof,previous);
    if(policy.key&&!await DrawRules.verifyKey(policy.key,data.signature,d))throw Error('등록된 기관 공개키의 승인 서명이 일치하지 않습니다.');
-   if(!fresh())return;
+   if(!fresh()||generation!==version)return;
    const status=result==='summary'?'요약 발급 · 집계 및 난수 순번 일치, 개인별 공개번호 대조 제외':result==='linked'?'직전 회차와 승계·대체 순서 일치':'난수 재계산 및 선정된 공개번호와 순위 일치';
+   const historic=d.status==='revoked'||(activeNumber!==null&&activeNumber!==d.number);
+   replay(result==='summary'?'집계만 확인':result==='linked'?'연결 순서 일치':'순위 일치',
+     status+(historic?'. 이 문서는 현재 효력이 없습니다.':''),historic||result==='summary'?'warn':'ok');
+   enableReceipt(d,proof.layout);
    notice('proofState',(d.status==='revoked'?'취소된 회차 · ':'')+status+' · '+(policy.managed?'등록 사업':'개인 업무 · 기관 소속 미확인')+
-    (policy.key?' · 등록키 승인 서명 일치':'')+(proof.layout.move?' · 본선정 '+proof.layout.move[4]+'명, 예비 '+proof.layout.move[5]+'명 이월':''),d.status==='revoked'?'warn':'');
+    (policy.key?' · 등록키 승인 서명 일치':'')+
+    (policy.register?' · 접수 원장 대조 기록 있음':' · 이번 회차는 접수 원장 대조 기록 없음')+
+    (proof.layout.move?' · 본선정 '+proof.layout.move[4]+'명, 예비 '+proof.layout.move[5]+'명 이월':''),historic?'warn':'');
    $('saveProof').hidden=false;
    $('saveProof').onclick=()=>{
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify({record:d,proof,previous,signature:data.signature,media:data.media})],{type:'application/json'}));
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({record:d,proof:{roster:proof.roster,config:proof.config,layout:proof.layout,reveals:proof.reveals},previous,signature:data.signature,media:data.media})],{type:'application/json'}));
     a.download='00DRAW-'+d.code+'-proof.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
    };
   }
   if(!fresh())return;
+  $('proofTools').hidden=false;
   $('proofFile').onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   const version=++generation;
+   pending();
    try{
-    const file=e.target.files[0];if(!file)return;
-    if(file.size>65000000)throw Error('검증 자료 크기 초과');
+    if(file.size>65000000)throw Error();
     const obj=JSON.parse(await file.text());
-    if(obj.record?.id!==d.id)throw Error('다른 회차입니다.');
-    await inspect(obj.proof);
-   }catch{if(fresh())notice('proofState','제출한 검증자료가 일치하지 않거나 읽을 수 없습니다.','bad');}
+    if(obj.record?.id!==d.id)throw Error();
+    await inspect(obj.proof,version);
+   }catch{if(fresh()&&generation===version)incomplete('검증 자료가 일치하지 않거나 읽을 수 없습니다. 회차를 확인하고 다시 대조하세요.','bad');}
   };
   $('videoFile').disabled=!data.media;set('videoState',data.media?'발급 시 등록된 영상 검증값과 비교합니다.':'등록된 영상 검증값이 없습니다.');
   $('videoFile').onchange=async e=>{
    const f=e.target.files[0];if(!f)return;
    if(f.size>200000000)return set('videoState','200 MB 이하의 파일을 선택하세요.');
-   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
-   if(fresh())set('videoState',hash===data.media?'발급 시 등록한 영상 파일과 일치합니다.':'영상 파일 불일치');
+   set('videoState','영상 파일을 확인하고 있습니다.');
+   const active=()=>fresh()&&$('videoFile').files[0]===f;
+   try{
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+    if(active())set('videoState',hash===data.media?'발급 시 등록한 영상 파일과 일치합니다.':'영상 파일 불일치');
+   }catch{if(active())set('videoState','파일을 읽을 수 없습니다. 다시 선택하세요.');}
   };
-  if(data.proof)await inspect(data.proof);
-  else notice('proofState','자동 대조 자료가 없습니다. 발급기관이 제공한 감사 자료의 proof.json을 선택하세요.','warn');
- }catch(e){if(fresh())notice('proofState','재검증 미완료 · '+e.message,'bad');}
+  const proof=data.chunks?await joinProof(d.code,data.chunks,()=>fresh()&&!generation):data.proof;
+  if(!fresh()||generation)return;
+  if(proof)await inspect(proof,0);
+  else incomplete('자동 대조 자료가 없습니다. 발급기관이 제공한 감사 자료의 proof.json을 선택하세요.');
+ }catch{
+  if(fresh()&&!generation){
+    const hint=$('proofTools').hidden?'통신 상태와 회차 연결을 확인하고 다시 조회하세요.':'기관에서 받은 검증 자료를 선택하거나 다시 조회하세요.';
+    incomplete('추첨 재현을 마치지 못했습니다. '+hint,'bad');
+  }
+ }
 }
 function state(tone,title,message){
   $('verdict').className='state '+tone;
@@ -197,12 +341,24 @@ function displayRecord(d,number,assignment){
   const revoked=d.status==='revoked';
   const valid=d.status==='issued'&&!superseded&&selected;
   const demo=d.mock?'모의 추첨 · ':'';
-  const scope='종이 문서는 발급번호와 결과를 대조하세요. PDF와 엑셀은 파일 원본 대조로 확인할 수 있습니다.';
+  const scope='종이 문서는 공개 결과와 비교하고 PDF·엑셀은 파일 원본을 대조하세요.';
   if(revoked)state('bad',demo+'취소됨 · 무효','이 회차는 취소되었습니다. 발급된 모든 문서는 효력이 없습니다.');
   else if(superseded)state('warn',demo+'정정 전 문서','이 발급번호는 정정되어 효력이 없습니다. 최신 발급본을 확인하세요.');
   else if(valid&&d.mock) state('warn','모의 추첨 · 발급 기록 확인','실제 선발 효력이 없는 예시입니다. '+scope);
-  else if(valid)state('ok','유효한 인증서 · 서명 확인','발급번호와 최신 등록 이력이 일치합니다. '+scope);
+  else if(valid)state('ok','유효한 발급 기록 · 서명 확인','발급번호와 최신 등록 이력이 일치합니다. '+scope);
   else state('',demo+(labels[d.status]||'발급 상태 미확인'),'아직 유효한 인증서가 발급되지 않았습니다.');
+  set('checkedAt','발급 상태 확인 · '+fmt(d.statusProof.data.time));
+  $('inclusion').hidden=false;
+  if(revoked)panel('document','취소됨','이 회차의 문서는 사용할 수 없습니다. 발급기관에 문의하세요.','bad');
+  else if(superseded)panel('document','정정 전 문서','최신 발급본에서 상태를 다시 확인하세요.','warn','/draw/verify/'+d.code+'?number='+encodeURIComponent(latest.number),'최신 발급본 확인');
+  else if(d.mock)panel('document','예시 문서','실제 선발 효력이 없습니다.','warn');
+  else if(valid)panel('document','현재 유효','문서와 화면의 발급번호를 비교하세요.','ok','#results','추첨 결과 보기');
+  else panel('document','미발급','발급을 마친 뒤 다시 조회하세요.');
+  if(d.mock){
+    replay('예시 문서','이 예시에서는 발급 서명과 공개 결과만 확인합니다.','warn');
+    resetReceipt('예시 문서에는 개인 확인서를 사용할 수 없습니다.');
+  }
+  if(!selected)original('미발급','발급된 파일이 없습니다.');
   set('title',d.title); set('issuer',d.org+' · '+d.project+' · 제'+d.round+'회');
   if(selected){
     const box=$('ident');
@@ -224,7 +380,6 @@ function displayRecord(d,number,assignment){
     $('latestLink').hidden=false;
   }
   entry(info,'확인코드',d.code,true);
-  entry(info,'조회 시각',fmt(d.statusProof.data.time));
   if(admin&&d.disclosure){
     const p=d.disclosure;
     entry(info,'추첨 방법',p.method);
@@ -342,7 +497,7 @@ function renderNumbers(){
   const {heads}=current.publicResult;
   const start=page*pageSize, stop=Math.min(start+pageSize,matches.length);
   $('pages').hidden=matches.length<=pageSize;
-  if(!matches.length){set('listSize','일치하는 공개번호가 없습니다. 입력한 번호와 회차를 확인하세요.');return;}
+  if(!matches.length){set('listSize','공개 결과에서 번호를 찾지 못했습니다. 신청의 누락이나 탈락 여부는 접수처에 확인하세요.');return;}
   set('listSize','총 '+num(matches.length)+'건 중 '+num(start+1)+'–'+num(stop)+'번째');
   const list=table(root,heads,matches.slice(start,stop),'공개번호별 추첨 결과');
   list.className='results'+(heads.length===4?' four':'');
@@ -362,11 +517,17 @@ function changeFileTarget(){
   const hashes=$('hashes');hashes.replaceChildren();
   entry(hashes,'PDF',m.pdf,true);entry(hashes,'XLSX',m.xlsx,true);
   $('file').value='';notice('match','');
+  original('미확인','발급번호 '+m.number+'의 PDF나 공개 엑셀 파일을 선택하세요.');
 }
 async function checkFile(){
   const f=$('file').files[0],m=selectedManifest(),d=current;
-  if(!d||!f||!m)return;
-  if(!/\.(pdf|xlsx)$/i.test(f.name)||f.size>200*1024*1024)return notice('match','200 MB 이하의 PDF 또는 XLSX 파일을 선택하세요.','bad');
+  if(!d||!m)return;
+  if(!f)return changeFileTarget();
+  if(!/\.(pdf|xlsx)$/i.test(f.name)||f.size>200*1024*1024){
+    original('대조 불가','200 MB 이하의 PDF 또는 XLSX 파일을 선택하세요.','warn');
+    return notice('match','200 MB 이하의 PDF 또는 XLSX 파일을 선택하세요.','bad');
+  }
+  original('대조 중','선택한 파일과 발급 상태를 확인하고 있습니다.');
   notice('match','파일과 최신 등록 상태를 확인하고 있습니다.');
   const same=()=>current===d&&selectedManifest()===m&&$('file').files[0]===f;
   try{
@@ -384,10 +545,17 @@ async function checkFile(){
     const matched=digest===(/\.pdf$/i.test(f.name)?m.pdf:m.xlsx);
     const result=!matched?'파일 불일치 · 발급번호와 원본 파일을 확인하세요.':!valid?'파일 일치 · 현재 유효한 문서가 아닙니다.':
       d.mock?'파일 일치 · 모의 발급 원본과 같습니다.':'파일 일치 · 이 발급번호의 원본과 같습니다.';
-    notice('match',result,valid&&matched?(d.mock?'warn':'ok'):'bad');
-  } catch {if(same())notice('match','파일 또는 최신 발급 상태를 확인할 수 없습니다. 다시 조회하세요.','bad');}
+    const tone=valid&&matched?(d.mock?'warn':'ok'):'bad';
+    original(matched?'파일 일치':'파일 불일치',m.number+' · '+result,tone);
+    notice('match',result,tone);
+  } catch {
+    if(same()){
+      original('대조 불가','최신 발급 상태를 다시 조회하고 파일을 확인하세요.','warn');
+      notice('match','파일 또는 최신 발급 상태를 확인할 수 없습니다. 다시 조회하세요.','bad');
+    }
+  }
 }
-async function lookup(number=null){
+async function lookup(number=null,manual=false){
   clearRecord();
   const v=epoch;
   const code=$('code').value.replace(/\s/g,'').toUpperCase();
@@ -413,6 +581,7 @@ async function lookup(number=null){
     if(!admin&&number===null)window.history?.replaceState(null,'','/draw/verify/'+code);
     displayRecord(data,number,assignment);
     if(!data.mock)showAssurance(data,cfg);
+    if(!admin&&manual)$('title').focus({preventScroll:true});
     notice('msg','');
   }catch(e){
     if(v!==epoch)return;
@@ -439,8 +608,8 @@ for(const action of ['approve','revoke'])$(action).onclick=async()=>{
 };
 $('file').onchange=checkFile;
 $('number').onchange=changeFileTarget;
-$('lookup').onclick=()=>lookup();
-$('code').onkeydown=e=>{if(e.key==='Enter') lookup();};
+$('lookup').onclick=()=>lookup(null,true);
+$('code').onkeydown=e=>{if(e.key==='Enter') lookup(null,true);};
 $('code').oninput=clearRecord;
 $('reload').onclick=()=>lookup(activeNumber);
 $('findNumber').oninput=filterNumbers;

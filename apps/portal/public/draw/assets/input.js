@@ -43,6 +43,8 @@ function mapCols(){
  let specs=[['번호','자동 부여',/^(연번|순번|사번|위원번호|번호|접수번호|고유번호|id|no\.?)$/i],['명칭','없음',/^(이름|성명|기업명|기관명|명칭|대상|회사명|name)$/i],['그룹','없음',/^(그룹|분야|지역|구분|소속|팀|모집유형)$/],['제외 여부','없음',/^제외(여부)?$/],['공개번호','없음',/^(공개번호|공개코드|공개용번호)$/]]
  html('cols',specs.map(([t,z],i)=>'<label>'+t+'<select id="col'+i+'">'+options([z,...headers])+'</select></label>').join(''))
  specs.forEach((a,i)=>$('col'+i).selectedIndex=headers.findIndex(x=>a[2].test(x.replace(/\s/g,'')))+1)
+ const receiptColumn=headers.findIndex(label=>label.replace(/\s/g,'')==='접수번호')
+ if(receiptColumn>=0)$('col0').selectedIndex=receiptColumn+1
  if(!idx('col0')&&!idx('col1')&&width)$('col1').selectedIndex=1
  update()
 }
@@ -58,7 +60,7 @@ function mapCols(){
 function register(){
  rows=[];let dup=0,names=new Set(),ids=new Set()
  function add(id,name='',g='',auto='',data=[]){
- check(id&&!ids.has(id),'식별번호 누락 또는 중복 · '+id);ids.add(id)
+ check((closeLedger&&mapped())||id&&!ids.has(id),'식별번호 누락 또는 중복 · '+id);ids.add(id)
  if(name&&names.has(name)){dup++;if(idx('dedup'))return}
  if(name)names.add(name);rows.push({id,name,g,auto,data,x:''})
  }
@@ -103,13 +105,14 @@ const rate=(x,y)=>y?(100*x/y).toFixed(2)+'%':'—',ratio=(x,y)=>y?(x/y).toFixed(
 new MutationObserver(()=>put('mirror',$('error').textContent)).observe($('error'),{subtree:true,childList:true,characterData:true})
 function update(keep=false){
  if(wait)return
+ ledgerReset()
  plan=null;cur=null;show('issuedCard',0);show('result',0);show('empty',1);put('rosterPreview','');put('error','');put('ready','조건 확인 필요');$('ready').dataset.ok='false';html('dash','');$('draw').disabled=true
  let m=idx('method'),orderOnly=m===5,al=(m===1||orderOnly)?idx('allocation'):-1
  show('pickBox',m!==4&&al!==0&&!(m===2&&ck('all')));show('backBox',m<2&&al!==0)
  put('pickLabel',m===3?v('teams'):m===5&&al===1?'그룹당 배정 수량':m===2||m===5?'배정 수량':al===1?'그룹당 본선정':'본선정 수량')
  show('carry',m===1);show('quotaUpload',m===1||m===5);if(!keep)html('quotas','')
  try{
- const dup=register();let pool=rows.filter(r=>!r.x),N=pool.length,unit=idx('unit')===6?v('custom'):v('unit'),a=$('pickBox').hidden?0:n('pick',1),b=$('backBox').hidden?0:n('back'),q=[],error='',move=null
+ const dup=register(),ledger=reconcile();let pool=rows.filter(r=>!r.x),N=pool.length,unit=idx('unit')===6?v('custom'):v('unit'),a=$('pickBox').hidden?0:n('pick',1),b=$('backBox').hidden?0:n('back'),q=[],error='',move=null
  check(unit,'표시 단위를 입력하세요.');check(N,'추첨 가능한 대상이 없습니다.')
  if(m===2&&ck('all'))a=N
  if(m===3){check(idx('teams')||a<=N,'팀 수는 대상 수 이내로 입력하세요.');let t=idx('teams')?Math.ceil(N/a):a;q=Array.from({length:t},(_,i)=>[(i+1)+'팀',Math.floor(N/t)+(i<N%t?1:0),0]);a=N}
@@ -150,7 +153,14 @@ function update(keep=false){
   '<span>'+(order||m===3?'배정 제외':'예비 포함')+' <b>'+(order||m===3?vals[5].toLocaleString()+E(unit):rate(a+b,N))+'</b></span>'+
   '<span>유효 비율 <b>'+rate(N,rows.length)+'</b></span></div>')
  check(!error,error);check(a>0&&a+b<=N,'본선정과 예비의 합계를 1~'+N+' 이내로 설정하세요.')
- plan={m,a,b,q,move,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title'),rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
+ const draft={m,a,b,q,move,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title'),rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
+ if(ledger)draft.ledger=ledger
+ if(v('preferenceMode')){
+  check(m===2&&ck('all')&&mapped(),'지망 배정은 열이 있는 명부와 전체 순서 배정이 필요합니다.')
+  draft.preference=DrawLedger.makePreference(draft,v('preferenceMode'),v('capacities'))
+  check(ck('preferenceConfirm'),'공고의 지망 배정 방식과 정원을 확인하세요.')
+ }
+ plan=draft
  syncSummary();put('ready','수량 확인 완료');$('ready').dataset.ok='true';$('draw').disabled=false
  }catch(e){put('error',e.message)}
  fields()
@@ -196,6 +206,7 @@ const pubHead=['순서','대상','구분','결과']
 function pub(o){let r=cur.pre.rows[o.i];return [o.groupOrder||o.order||'',label(r),group(o,r),status(o.order?o:null,r)]}
 function render(){
  if(!cur)return
+ ledgerResult(cur)
  let {pre:p,time,id,hash,before}=cur,N=p.rows.filter(r=>!r.x).length
  html('meta','<h3 style="margin-top:18px">'+E(p.title)+'　<span class="tag">'+(p.round||p.no)+'회</span></h3><div class="hint">'+E([stamp(time)+' KST',p.method,p.action,'전체 '+p.rows.length,'제외 '+(p.rows.length-N),'유효 '+N,(Draw.orderOnly(p)?'배정 ':'본선정 ')+p.a,'예비 '+p.b].join('　'))+'</div><details><summary>회차 정보 · 검증값</summary>'+E([p.reason,id,'이전 관련 회차 '+p.parent,'추첨 전 '+before,'추첨 후 '+hash].join(' / '))+'</details>')
  let a=displayed(),s=a.slice(page*30,page*30+30).map(pub),k=idx('view')
@@ -230,6 +241,8 @@ async function verify(a){
 document.querySelector('main').addEventListener('input',e=>{
  let id=e.target.id
  if(wait||e.target.type==='file')return
+ if(['capacities','preferenceMode','method'].includes(id))$('preferenceConfirm').checked=false
+ if(['project','org','round'].includes(id))$('ledgerConfirm').checked=false
  if(['vaultPass','query','preflight','dataCheck','dual','reasonCode'].includes(id))return
  if(['privacy','view','sort','filter'].includes(id)||e.target.className==='column'){page=0;fields();render();return}
  if(['kind','duration','sound','auto','reveal'].includes(id))return
@@ -244,3 +257,139 @@ document.querySelector('main').addEventListener('input',e=>{
 })
 window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}}
 
+// The working roster and the independently closed register remain on this device.
+let closeLedger=null,ledgerFailure='',differences=[]
+function clearLedger(){
+ closeLedger=null;ledgerFailure='';$('ledgerFile').value='';$('ledgerConfirm').checked=false;update()
+}
+$('ledgerFile').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file||wait||loading)return
+ loading=true;document.querySelector('main').inert=true
+ closeLedger=null;ledgerFailure='';$('ledgerConfirm').checked=false
+ try{
+  const w=await read(file)
+  closeLedger=DrawLedger.readLedger(parseSheet(w.Sheets[w.SheetNames[0]]),w.sourceDigest)
+ }catch(err){ledgerFailure=err.message}
+ finally{loading=false;document.querySelector('main').inert=false;update()}
+}
+function ledgerTemplate(){
+ workbook([['접수 마감본',[['접수번호','상태','사유']]],['안내',[['항목','작성 방법'],['접수번호','문자 형식으로 입력하고 같은 번호를 두 번 사용하지 않습니다.'],['상태','유효, 중복, 자격 제외, 철회 중 하나'],['사유','유효 외에는 반드시 240자 이내로 근거를 적으세요.']]]],'접수원장_양식')
+}
+function saveDifferences(){
+ if(differences.length&&confirm('접수번호가 포함된 차이 목록을 내부용으로 저장할까요?'))workbook([['차이 목록',[['접수번호 또는 위치','확인 사항'],...differences]]],'내부_원장대조_차이목록')
+}
+function ledgerReset(){
+ differences=[];show('ledgerDiff',false)
+ put('ledgerBadge',closeLedger||ledgerFailure?'확인 필요':'미대조')
+ put('ledgerStatus',ledgerFailure||(closeLedger?'작업 명부와 번호 열을 확인하세요.':''))
+ show('preferenceFields',!!v('preferenceMode'))
+}
+function reconcile(){
+ check(!ledgerFailure,ledgerFailure+' 원장을 다시 선택하거나 해제하세요.')
+ if(!closeLedger)return null
+ check(mapped()&&idx('col0')>0,'원장 대조에는 작업 명부의 접수번호 열이 필요합니다.')
+ check(!idx('dedup'),'원장을 대조할 때는 동일 명칭을 모두 유지하세요.')
+ check(tab!==2||closeLedger.digest!==wb?.sourceDigest,'작업 명부와 별도로 확정한 원장을 사용하세요.')
+ const result=DrawLedger.compare(closeLedger.entries,rows)
+ differences=result.differences
+ const report={...closeLedger,counts:result.counts}
+ show('ledgerDiff',differences.length>0)
+ put('ledgerBadge',differences.length?'차이 '+differences.length+'건':'목록 일치')
+ put('ledgerStatus',differences.length?'확인할 사항 '+differences.length+'건 · '+differences.slice(0,3).map(d=>d.join(' · ')).join(' / '):DrawLedger.summary({ledger:report})+' · 파일 검증값 '+report.digest)
+ check(!differences.length,'접수 원장 대조에서 확인할 사항이 있습니다. 차이 목록을 내려받아 수정하세요.')
+ check(ck('ledgerConfirm'),'별도로 확정한 접수 원장과 공고를 확인하세요.')
+ return report
+}
+function ledgerResult(r){
+ const p=r.pre
+ show('ledgerOutput',!!(p.ledger||p.preference))
+ put('ledgerNote',DrawLedger.summary(p))
+ show('ledgerBook',!!p.ledger)
+ show('recheckLedger',!!DrawLedger.summaryData(p))
+ show('receiptIssue',!!(DrawLedger.summaryData(p)&&liveRecord(r)&&currentIssue(r)?.proof))
+ show('preferenceBook',!!p.preference)
+}
+function saveLedgerBook(){
+ try{
+  const p=cur.pre
+  check(p.ledger,'접수 원장 대조 이력이 없습니다.')
+  if(!confirm('접수번호와 제외 사유가 포함된 내부 자료를 저장할까요?'))return
+  const base=new Map(p.ledger.entries.map(([id,state,why])=>[id,[state,why]]))
+  const restored=new Map(p.restores||[])
+  const data=p.rows.map(r=>[r.id,...(base.get(r.id)||['원장에 없음','']),r.x?'제외':'포함',r.x,restored.get(r.id)||''])
+  workbook([['대조 개요',[['항목','확인 내용'],['사업 ID',p.project],['회차',p.round],['원장 SHA-256',p.ledger.digest],['입력 봉인값',cur.before],['대조 범위',DrawLedger.summary(p)]]],
+   ['원장과 명부',[['접수번호','원장 상태','원장 근거','현재 추첨 대상','제외 사유','복원 사유'],...data]]],filename('내부_원장대조'))
+ }catch(e){errorBox(e)}
+}
+async function checkIssuedLedger(r){
+ const a=currentIssue(r)
+ check(liveRecord(r)&&a?.proof,'인증서가 발급된 회차에서 확인하세요.')
+ await Draw.replay(r,findRec(r.pre.parent))
+ DrawLedger.validate(r.pre)
+ const register=await registerSummary(r.pre)
+ if(register)check(r.pre.guard?.register===await DrawRules.digest(['00DRAW/close/v1',register.commitment,register.total,register.eligible,register.duplicate,register.excluded,register.withdrawn]),'마감 원장과 공개 대조 기록이 일치하지 않습니다.')
+ const cfg=serverConfig||await bridge('config')
+ check(a.manifest.seal===r.before&&a.manifest.code===r.server.code&&a.manifest.id===r.server.id&&
+   await DrawTrust.check(r.server,cfg)&&await DrawTrust.signed({...a.proof,manifest:a.manifest},cfg)&&
+   await checkStatus(a.manifest)==='현재 등록본','최신 발급본과 회차 정보를 확인하세요.')
+}
+function verifyLedgerFile(){
+ const r=cur
+ dialog('마감 원본 재확인','<p>접수기관에서 별도로 받은 원장 파일을 선택하세요. 현재 발급 상태와 명부의 봉인값을 확인하고 이 기기에서 원장을 대조합니다.</p>'+
+  '<label>마감 원본 파일<input type="file" id="ledgerOriginal" accept=".xlsx,.xls,.csv"></label>'+
+  '<p id="ledgerVerdict" role="status">선택 전 · 미확인</p><small>파일 일치 여부만 확인합니다. 원장의 발급 주체와 자격 심사 결과는 기관 기록으로 별도 확인하세요.</small>')
+ const input=$('ledgerOriginal'),status=$('ledgerVerdict')
+ input.onchange=async()=>{
+  const file=input.files[0]
+  if(!file)return
+  input.disabled=true
+  status.textContent='확인 중'
+  try{
+   const w=await read(file)
+   await checkIssuedLedger(r)
+   const fresh=DrawLedger.readLedger(parseSheet(w.Sheets[w.SheetNames[0]]),w.sourceDigest)
+   const {differences}=DrawLedger.compare(fresh.entries,r.pre.rows)
+   status.textContent=w.sourceDigest===r.pre.ledger.digest&&Draw.same(fresh.entries,r.pre.ledger.entries)&&!differences.length?
+    '원본 파일과 항목 일치 · '+DrawLedger.summary(r.pre):
+    '원본 파일 또는 항목 불일치 · 작업 명부의 접수번호·포함 여부 차이 '+differences.length+'건'
+  }catch(e){status.textContent='확인 보류 · '+e.message}
+  finally{input.disabled=false;input.value=''}
+ }
+}
+async function saveAllocation(){
+ const r=cur,p=r.pre
+ try{
+  if(!confirm('접수번호와 지망이 포함된 내부용 배정표를 저장할까요?'))return
+  await checkIssuedLedger(r)
+  const assigned=DrawLedger.assign(p,r.out),used=new Map()
+  for(const [,,label,k] of assigned)if(k)used.set(label,(used.get(label)||0)+1)
+  const totals=p.preference.capacities.map(([label,capacity])=>[label,capacity,used.get(label)||0,capacity-(used.get(label)||0)])
+  check(r===cur,'회차가 바뀌었습니다. 다시 선택하세요.')
+  workbook([['배정 기준',[['항목','내용'],['범위','내부 배정표 · 인증서는 전체 추첨 순서만 증명'],['사업 ID',p.project],['회차',p.round],['입력 봉인값',r.before],['공고 기준',p.preference.mode==='rank'?'순번 우선':'지망 우선'],['미배정',assigned.filter(row=>!row[3]).length]]],
+   ['정원',[['모집명','정원','배정','공석'],...totals]],['지망 배정',[['전체 순번','접수번호','배정 결과','배정 지망 순위','신청 순서'],...assigned]]],filename('내부_지망배정'))
+ }catch(e){errorBox(e)}
+}
+function singleReceipt(){
+ const r=cur
+ dialog('개인별 포함 확인서','<p>기관의 접수 채널에서 본인 확인을 마친 신청자에게 한 건씩 전달하세요. 파일에는 공개번호와 추첨 포함 증명이 들어갑니다.</p>'+
+  '<label>본인 확인을 마친 접수번호<input id="privateKeyInput" autocomplete="off"></label>'+
+  '<label><input type="checkbox" id="identityChecked"> 신청자 본인과 전달 경로를 확인했습니다.</label>'+
+  '<p class="hint">제외 사유와 자격은 기관에서 별도 안내하세요. 이 확인서로 신청자 신원을 증명할 수 없습니다.</p><button id="createReceipt" class="primary">대상 확인 후 저장</button>')
+ const button=$('createReceipt'),field=$('privateKeyInput'),checked=$('identityChecked')
+ field.oninput=()=>{checked.checked=false;$('dialogError')?.remove()}
+ button.onclick=async()=>{
+  button.disabled=true
+  try{
+   const key=field.value.trim()
+   check(key&&checked.checked,'접수번호를 입력하고 본인 확인을 마치세요.')
+   await checkIssuedLedger(r)
+   const data=await DrawLedger.receipt(r,key)
+   check($('dlg').open&&button.isConnected&&checked.checked&&field.value.trim()===key&&r===cur,'입력값 또는 회차가 바뀌었습니다.')
+   if(!confirm('접수번호 '+key+'의 공개번호 '+data.ticket+' 포함 확인서를 저장할까요?'))return
+   save(new Blob([json(data)],{type:'application/json'}),'00DRAW-'+data.code+'-inclusion.json')
+   $('dlg').close()
+  }catch(e){if(button.isConnected)errorBox(e)}
+  finally{button.disabled=false;checked.checked=false}
+ }
+}

@@ -37,9 +37,9 @@ function bundle(issue){
 async function issue(rec,slot,sign){
  must(rec.pre.scope==='online'&&rec.server&&!rec.pre.mock&&!rec.server.mock,'승인된 온라인 추첨만 발급할 수 있습니다.')
  const d=Draw.publicData(rec,slot)
- const xlsx=excel(d)
+ const xlsx=slot.prepared?decode(slot.prepared.xlsx):excel(d)
  d.hashes[3]=await sha(xlsx)
- const pdf=await makePDF(d)
+ const pdf=slot.prepared?decode(slot.prepared.pdf):await makePDF(d)
  must(pdf?.length>500,'PDF 파일을 만들지 못했습니다.')
  const prefix=slot.number
  const manifest={number:slot.number,issued:slot.issued,pdf:await sha(pdf),xlsx:d.hashes[3],pdfBytes:pdf.length,xlsxBytes:xlsx.length,pdfName:prefix+'.pdf',xlsxName:prefix+'.xlsx'}
@@ -48,11 +48,14 @@ async function issue(rec,slot,sign){
   // Deliberately copy only the same public fields that appear in the certificate.
   const {counts,groups,orderOnly,heads,rows,method}=d
   const publicResult={counts,groups,orderOnly,heads,rows,method,summary:rec.pre.policy==='summary'}
-  let signed=await sign(manifest,publicResult)
+  const prepared=slot.prepared||{pdf:base64(pdf),xlsx:base64(xlsx),manifest}
+  must(Draw.same(prepared.manifest,manifest),'보관한 발급 파일이 변경되었습니다.')
+  let signed=await sign(manifest,publicResult,prepared)
   must(signed.manifest?.pdf===manifest.pdf&&signed.manifest?.xlsx===manifest.xlsx&&signed.manifest?.number===slot.number,'등록한 파일 검증값 불일치')
   proof={keyId:signed.keyId,signature:signed.signature};final=signed.manifest
  }
- const result={...slot,manifest:final,proof,pdf:base64(pdf),xlsx:base64(xlsx)}
+ const {prepared,...meta}=slot
+ const result={...meta,manifest:final,proof,pdf:base64(pdf),xlsx:base64(xlsx)}
  bundle(result)
  return result
 }

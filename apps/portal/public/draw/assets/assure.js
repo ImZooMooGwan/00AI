@@ -29,7 +29,7 @@ const DrawCapture=(()=>{
    const recorder=s.rec=new MediaRecorder(stream,{mimeType:'video/webm',videoBitsPerSecond:450000})
    recorder.ondataavailable=e=>{if(e.data.size)s.chunks.push(e.data)}
    recorder.start(1000);s.timer=setInterval(frame,250)
-  }catch{if(s.stream)s.stream.getTracks().forEach(t=>t.stop())}
+  }catch{s.reason='이 브라우저에서 진행 영상 녹화를 지원하지 않습니다.';if(s.stream)s.stream.getTracks().forEach(t=>t.stop())}
  }
  function mark(d){
   if(!current)return
@@ -48,9 +48,9 @@ const DrawCapture=(()=>{
    }
    if(!drop){
     const video=s.chunks.length?new Uint8Array(await new Blob(s.chunks).arrayBuffer()):null
-    files.set(s.id,{events:s.events,video,hash:video?await Draw.sha(video):null})
+    files.set(s.id,{events:s.events,video,reason:video?'':s.reason||'녹화 자료가 없어 진행 상태만 보관했습니다.',hash:video?await Draw.sha(video):null})
    }
-  }catch{}finally{clearInterval(s.timer);s.stream?.getTracks().forEach(t=>t.stop());current=null}
+  }catch{if(!drop)files.set(s.id,{events:s.events,reason:'영상 저장 중 오류가 발생했습니다.'})}finally{clearInterval(s.timer);s.stream?.getTracks().forEach(t=>t.stop());current=null}
  }
  return {start,mark,finish,get:id=>files.get(id)}
 })()
@@ -63,8 +63,14 @@ async function exportEvidence(){
   const proof=await DrawRules.packageProof(Draw,r.pre,findRec(r.pre.parent),r)
   const previous=r.pre.change?await bridge('record/'+r.pre.guard.prior):null
   await DrawRules.verifyResult(record,record.publicResult,proof,previous)
-  const evidence=await (await fetch('/api/draw-login/secure/evidence?code='+r.server.code,{cache:'no-store'})).json()
-  const files={'proof.json':Draw.enc(JSON.stringify({record,proof,previous,signature:evidence.signature,media:evidence.media,events:cap?.events||[]})),
+  const res=await fetch('/api/draw-login/secure/evidence?code='+r.server.code,{cache:'no-store'})
+  check(res.ok,'발급 이력을 조회할 수 없습니다. 같은 회차에서 다시 시도하세요.')
+  const evidence=await res.json()
+  check(record.status==='issued'&&a?.number===record.number&&!evidence.legacy,'취소 상태와 최신 문서 번호를 확인하세요.')
+  await Papers.checkFiles(a)
+  check(Draw.same(a.manifest,record.issues.at(-1).manifest),'원본 파일과 발급 대장이 일치하지 않습니다.')
+  const capture=cap?.video&&cap.hash===evidence.media?'진행 영상 일치':cap?.reason||'이번 기기에서 일치하는 영상 자료를 찾지 못했습니다.'
+  const files={'proof.json':Draw.enc(JSON.stringify({record,proof,previous,signature:evidence.signature,media:evidence.media,capture,events:cap?.events||[]})),
    'issuer.json':Draw.enc(JSON.stringify(cfg)),[a.manifest.pdfName]:Papers.decode(a.pdf),[a.manifest.xlsxName]:Papers.decode(a.xlsx)}
   if(cap?.video&&cap.hash===evidence.media)files['progress.webm']=cap.video
   save(new Blob([fflate.zipSync(files,{level:0})],{type:'application/zip'}),'00DRAW-'+r.server.code+'-audit.zip')

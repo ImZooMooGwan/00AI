@@ -41,6 +41,7 @@ export function store(db,keys){
  async function commit(prev,d,kind,actor,extra={}){
   const rev=(prev?.rev||0)+1,doc=json(d),brief=json(mask(d));
   const event=await keys.seal({id:d.id,rev,at:clock(),kind,actor,
+    ...(extra.transfer?{transferId:extra.transfer.transferId}:{}),
     ...(kind==='pending'?{policy,approver:extra.approver}:{}),
     ...(kind==='approved'?{approvalMode:d.approvalMode}:{}),
     reason:extra.reason||'',state:await sha(doc),previous:prev?.last||'',issue:extra.entry?await digest(extra.entry):''});
@@ -115,9 +116,13 @@ export function store(db,keys){
    return commit(prev,{...d,status:'revoked',revoked:clock()},'revoked',actor,{reason:reason(b.reason)});
   }
   ok(binding,'계정 권한 도입 전 회차는 조회와 취소만 가능합니다.',403);
-  const own=actor===binding.actor;
+  const own=actor===binding.actor,transfer=user.transfer;
+  // Preserve the original signed binding. A fresh portal grant authorizes
+  // only this action on this round, with the successor recorded as actor.
+  if(transfer)ok(['run','issue'].includes(type)&&role==='operator'&&transfer.id===b.id&&
+    transfer.original===binding.actor&&!own,'인계 기록과 최초 등록 이력이 일치하지 않습니다.',403);
   if(type==='approve'&&b.self!==true)ok(role==='approver','지정 승인자 권한이 필요합니다.',403);
-  else ok(own,'해당 회차를 등록한 계정으로 로그인하세요.',403);
+  else ok(own||transfer,'해당 회차를 등록한 계정으로 로그인하세요.',403);
   ok(d.status!=='revoked','이미 취소된 회차입니다.',409);
   if(type==='approve'){
    if(d.status!=='pending')return d;
@@ -131,7 +136,7 @@ export function store(db,keys){
     const release=ordered?at:emitted(beaconRound);
     d.receipt=await keys.seal({...planData(d),id:d.id,code:d.code,url:d.url,mock:false,beaconRound,chainHash,algorithm:'selection-v2',registered:new Date(at).toISOString(),release:new Date(release).toISOString()});
     d.status='waiting';
-    await commit(prev,d,'waiting',actor);
+    await commit(prev,d,'waiting',actor,{transfer});
     if(!ordered&&Date.now()>=release){
      const newest=await load(d.id);
      return commit(newest,{...d,status:'revoked',revoked:clock()},'revoked','system',{reason:'사전 등록 단계에서 지정 시각 경과'});
@@ -145,12 +150,12 @@ export function store(db,keys){
    if(chainHash==='ordered')beacon={round:0,chainHash,randomness:''};
    else{
     try{beacon=await fetchVerified(round)}catch{
-     if(!d.beaconDelay){d.beaconDelay=true;await commit(prev,d,'delayed',actor)}
+     if(!d.beaconDelay){d.beaconDelay=true;await commit(prev,d,'delayed',actor,{transfer})}
      return {...d,message:'지정한 drand 난수의 서명을 확인할 수 없습니다. 같은 회차로 다시 시도하세요.'};
     }
    }
    delete d.beaconDelay;
-   return commit(prev,await finishDraw(d,beacon,keys),'drawn',actor);
+   return commit(prev,await finishDraw(d,beacon,keys),'drawn',actor,{transfer});
   }
   ok(['drawn','issued'].includes(d.status),'추첨 결과 확정 후 발급하세요.',409);
   if(d.number&&b.manifest?.number===d.number){
@@ -160,7 +165,7 @@ export function store(db,keys){
   }
   const entry=await issueEntry(d,b,keys),first=!d.number;
   Object.assign(d,{status:'issued',number:entry.manifest.number,version:entry.manifest.version,publicHash:entry.manifest.publicHash});
-  await commit(prev,d,first?'issued':'corrected',actor,{reason:first?'':reason(b.reason),entry,rows:first?b.publicResult:null});
+  await commit(prev,d,first?'issued':'corrected',actor,{transfer,reason:first?'':reason(b.reason),entry,rows:first?b.publicResult:null});
   return {...d,...entry};
  }
  return {change,record,load,history};
@@ -219,7 +224,7 @@ async function handleApi(request,env){
   const cfg={...keys.cfg,exampleCode:sample.record.code,exampleKey:sample.keyId,keys:{...keys.cfg.keys,[sample.keyId]:sample.publicKey}};
   const {history,load,record,change}=store(env.DB,keys);
   if(request.method==='GET'){
-   if(path==='/api/config')return reply(cfg);
+   if(path==='/api/config')return reply({...cfg,handover:'scoped-v4'});
    if(path==='/api/history'){
     return reply({records:await history(user,new URL(request.url).searchParams.get('code'))});
    }

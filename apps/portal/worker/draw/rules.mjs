@@ -67,6 +67,9 @@ async function verifyPlan(d,proof,policy){
  equal(l.policy,policy);
  equal(Object.keys(l).sort(),['counts','groups','move','policy','removed','slots','teams']);
  equal(await seal(roster,config,await digest(l)),d.seal);
+ const label=x=>typeof x==='string'&&x.length>0&&x.length<=95&&!/[@<>\x00-\x1f]|(?:0\d{1,2}[- .]?\d{3,4}[- .]?\d{4})|\d{6}[- ]?\d{7}|^[=+\-]/.test(x);
+ ok(Array.isArray(l.groups)&&l.groups.every(g=>Array.isArray(g)&&label(g[0])&&(d.disclosure.groupsPublic||/^(전체|(팀|등급|유형) [1-9]\d{0,4})$/.test(g[0]))),'공개할 모집유형을 확인하세요.');
+ ok(Array.isArray(l.teams)&&l.teams.every(t=>Array.isArray(t)&&label(t[0])),'배정 이름에 개인정보를 포함할 수 없습니다.');
  const all=l.slots.flat();
  ok(all.length<=100000&&new Set(all).size===all.length&&all.every(hash)&&l.slots.every((a,i)=>Array.isArray(a)&&a.length===d.groups[i][0]),'순서별 봉인값을 확인하세요.');
  ok(l.teams?.every(t=>Array.isArray(t)&&typeof t[0]==='string'&&t[0].length<=95&&!/[@<>\x00-\x1f]/.test(t[0])),'배정 명칭 오류');

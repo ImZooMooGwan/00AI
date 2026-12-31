@@ -8,21 +8,63 @@ h1{letter-spacing:-1px;margin:26px 0 4px}h2,summary{font-size:20px;font-weight:7
 p,small{color:#4b6283}button,input,select{font:inherit;border:1px solid #cad8ee;border-radius:9px;padding:9px;max-width:100%}input:not([type=checkbox]),select{width:100%;display:block}button{background:#204ebe;color:white;cursor:pointer;font-weight:bold;padding:9px 16px}button:hover{background:#102958}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px;align-items:end;margin:12px 0}label{font-weight:600}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:13px 12px;border-bottom:1px solid #e6edf8;text-align:left}th{background:#edf3ff}#msg{position:sticky;top:0;background:#fff5d8;padding:10px;color:#694017}#msg:empty{display:none}code{display:block;word-break:break-all;white-space:normal;min-width:210px}#totals strong{font-size:25px;color:#204ebe}
+
+[hidden]{display:none!important}h3{margin:0 0 6px}button:disabled{opacity:.55;cursor:wait}button.small{font-size:14px;padding:6px 11px;margin-inline-end:5px}
+td details{margin:0;padding:0;border:0}td summary{font-size:14px;margin-bottom:5px}label input,label select{margin-top:4px}
+#totals>div{border:1px solid #dce7f8;border-radius:14px;padding:13px;background:#f6f9ff}#totals strong{display:block;overflow-wrap:anywhere}
+#totals>div:last-child{background:#effbf6;border-color:#ceecdf}#totals>div:last-child strong{color:#096b58}
+#months{display:flex;flex-wrap:wrap;gap:8px;border:0;padding:8px 0;margin:0}#months label{border:1px solid #dce7f8;border-radius:8px;padding:6px 11px}#months legend{font-weight:700}
+#msg{z-index:1}.soft{color:#214e9d;background:#ecf2ff}.soft:hover{color:#fff}
+#management details{border-left:4px solid #204ebe}.grid button{min-height:45px}
+@media(max-width:550px){h1{font-size:25px}h2,summary{font-size:18px}header{padding:16px 0}nav{gap:10px}nav strong{width:100%}#totals{gap:9px}#totals strong{font-size:22px}}
 </style>
 <header><nav><strong>00 DRAW</strong><a href="/draw/work">추첨 업무</a><a href="/draw/admin">승인 관리</a><a href="/draw/manual">매뉴얼</a><a href="/draw/verify">인증서 조회</a><button id="signOut">로그아웃</button></nav></header>
 <main><h1>사업과 회차 관리</h1><div id="me">권한 확인 중</div><p role="status" id="msg"></p>
-<section><h2>부서별 발급 실적</h2><div class="grid"><label>연도<select id="year"></select></label><label>기관과 부서<select id="dept"></select></label><label>선택 범위의 추가 운영비(원)<input id="cost" type="number" min="0" value="0"></label><button id="export">감사 이력 JSON 저장</button></div>
-<div class="grid" id="totals"></div><p>사업 등록 시 입력한 비교 단가 × 유효 발급 회차 수입니다. 정정 발급은 한 회로 계산하며 취소 건은 제외합니다. 운영비는 이 화면에서만 차감합니다. 실제 절감액은 지출 증빙과 대조하세요.</p>
+
+<section><h2>부서별 발급 실적과 비용</h2>
+<div class="grid"><label>연도<select id="year"></select></label><label>기관과 부서<select id="dept"></select></label>
+<label>비교 계약<select id="contract"><option value="each">회당 계약 · 사업 등록 단가</option><option value="monthly">월 계약 · 계약 월별 1회</option></select></label>
+<label id="monthlyFee" hidden>월 계약 단가(원)<input id="monthly" type="number" min="0" step="1" max="10000000000" placeholder="부가세 포함"></label></div>
+<fieldset id="months" hidden><legend>선택 연도에 실제 계약할 월을 모두 선택하세요</legend></fieldset>
+<div id="totals" class="grid" aria-live="polite"></div>
+<p id="costNote"></p>
+<details><summary>지출 증빙으로 순절감액 계산</summary>
+<p>선택한 기간과 부서의 실제 취소 가능 지출과 신규 현금 지출을 기입하세요. 부가세 포함 기준을 통일하고, 없는 비용은 0을 입력하세요. 기존 직원의 투입시간은 별도로 평가하세요.</p>
+<div class="grid">
+<label>대체 가능한 기존 지출(원)<input id="actual" type="number" min="0" step="1" max="1000000000000" placeholder="계약·지출 자료 기준"></label>
+<label>신규 현금 개발비(원)<input id="build" type="number" min="0" step="1" max="1000000000000"></label>
+<label>추가 운영비(원)<input id="cost" type="number" min="0" step="1" max="1000000000000"></label>
+<label>전환비(원)<input id="migration" type="number" min="0" step="1" max="1000000000000"></label>
+</div><button id="saveCost" class="soft">비용 검산표 저장</button>
+<p>순절감액은 기존 지출에서 개발비, 추가 운영비, 전환비를 차감한 값입니다. 입력값은 브라우저에서만 계산하며 연도나 부서를 바꾸면 지워집니다.</p></details>
 <div class="scroll" id="departments"></div></section>
+<section><h2>감사 이력 이관</h2><p>로그인 권한으로 조회할 수 있는 전체 범위를 저장합니다. 위 비용 필터와 별개로, 시작일과 종료일을 비우면 전 기간을 조회합니다. 한국 시간의 회차 등록일·사건 발생일·사업 등록일·인계 요청일을 각각 적용합니다.</p>
+<div class="grid"><label>시작일<input type="date" id="from"></label><label>종료일<input type="date" id="to"></label><button id="export">전체 이력 JSON 저장</button></div>
+<small>실행자와 검토자 식별값 일부가 포함됩니다. 기관 내부에서만 보관하세요. 명부와 인증서 원본은 업무 화면의 회차별 자료에서 별도로 확보하세요.</small><p id="exportStatus" role="status"></p></section>
+<section id="pending" hidden><h2>인계 승인 대기</h2><p>인수자가 같은 부서의 실행자인지, 암호화 백업을 안전하게 인수하고 봉인값을 대조했는지 확인하세요. 인계 승인과 추첨 승인은 별도 절차입니다.</p><div class="scroll" id="pendingList"></div></section>
 <section><h2>공고별 회차 이력</h2><p id="limit"></p><label>공고 ID 또는 확인코드<input id="query" type="search"></label>
 <div class="scroll" id="rounds"></div></section>
 <section id="assignments"><h2>등록된 사업</h2><div id="projects" class="scroll"></div></section>
 <div id="management" hidden>
+<details><summary>담당자 인계 방법</summary>
+<p>회차 이력의 인계 요청에서 새 실행자를 지정합니다. 기관에 등록한 미발급 회차만 가능합니다. 이전 담당자의 권한 회수가 필요한 경우 아래에서 먼저 처리하세요. 암호화 백업과 암호는 분리 전달하고 확인코드와 봉인값은 별도 대조합니다.</p>
+<p>인계 대기 중에는 회차 처리가 보류됩니다. 같은 부서의 다른 승인자가 새 실행자의 메일 주소를 재확인하고 인계를 승인하면 담당자가 변경됩니다. 인계 전 담당자와 인계 승인자는 추첨을 대신 승인할 수 없습니다.</p>
+</details>
 <details><summary>계정 배정 및 권한 회수</summary><form id="member"><div class="grid"><label>공직자 메일<input type="email" name="email" required autocomplete="off"></label><label>기관명<input name="org" required maxlength="64"></label><label>부서명<input name="dept" required maxlength="64"></label><label>부여 권한<select name="role"><option value="operator">실행자</option><option value="reviewer">승인자</option><option value="auditor">감사 조회</option><option value="blocked">권한 회수</option></select></label><button>권한 변경</button></div><p>계정별 한 부서와 하나의 역할을 부여합니다. 변경 즉시 해당 계정의 모든 00 DRAW 세션이 종료됩니다.</p></form></details>
 <details><summary>사업 등록 및 사전 검토</summary><form id="register">
+<h3>원공고와 접수 마감</h3>
+<p>변경 공고도 최초 원공고 번호를 입력하세요. 한 번 등록한 공고 번호는 재사용할 수 없습니다. 개인 식별값과 인증 정보가 포함된 주소는 입력하지 마세요.</p>
+<div class="grid">
+<label>원공고 번호<input name="notice" required maxlength="64" placeholder="예시 공고 2026-123"></label>
+<label>변경 차수(최초 0)<input name="revision" type="number" min="0" max="9999" value="0" required></label>
+<label>접수 마감(한국 시간)<input name="deadline" type="datetime-local" required></label>
+<label>공개 공고 주소<input type="url" name="url" required maxlength="512" placeholder="https://"></label>
+</div>
+<p><label><input type="checkbox" name="requireLedger" checked> 독립 접수 원장 대조를 봉인 조건으로 적용</label></p>
+<h3>사업 권한과 검토 근거</h3>
 <div class="grid"><label>기관명<input name="org" required maxlength="64"></label><label>부서명<input name="dept" required maxlength="64"></label><label>사업 · 공고 ID<input name="project" required maxlength="60"></label><label>비교 단가(원/회)<input name="rate" type="number" min="0" max="100000000" required value="0"></label><label>검토문서 번호<input name="review" required maxlength="64"></label><label>기관 Ed25519 공개키(선택)<input name="key" maxlength="60" placeholder="SPKI Base64"></label></div>
 <p><label><input type="checkbox" name="dual" checked> 실행자와 다른 승인자 필수</label></p>
 <p><label><input type="checkbox" required name="preflight"> 개인정보 처리 근거·공개 범위·위탁과 국외 이전·보존 및 파기·보안성 검토·장애 복구·추첨 규칙 검토를 마치고 근거 문서를 보관했습니다.</label></p>
 <p>등록 후 정책과 키를 수정할 수 없습니다. 기관 키 등록 시 분리 승인이 필수입니다. 개인키와 비밀번호는 입력하지 마세요.</p><button>사업 등록</button></form></details>
 </div></main>
-<script src="/draw/rules.js?v=30"></script><script src="/draw/registry-client.js?v=30"></script><script src="/draw/verify-client.js?v=30"></script><script src="/draw/assets/console.js?v=30"></script><script src="/draw/session.js?v=30"></script></html>
+<script src="/draw/rules.js?v=40"></script><script src="/draw/registry-client.js?v=40"></script><script src="/draw/verify-client.js?v=40"></script><script src="/draw/assets/console.js?v=40"></script><script src="/draw/session.js?v=40"></script></html>

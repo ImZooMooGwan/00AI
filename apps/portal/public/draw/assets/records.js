@@ -13,7 +13,7 @@ function openLog(i){
  fields();render()
  const a=currentIssue(cur),old=!cur.schema,p=cur.pre,versions=issues.get(cur.id)||[]
  show('redraw',liveRecord(cur))
- const retry=liveRecord(cur)&&slots.has(cur.id)?'<div class="err">추첨 결과는 확정되었습니다. 같은 결과로 파일을 다시 만듭니다.<br>'+E(lastError)+'</div><button class="primary" id="retryIssue" onclick="retryIssue()">문서 생성 재시도</button>':''
+ const retry=liveRecord(cur)&&slots.has(cur.id)?'<div class="err">추첨 결과는 확정되었습니다. 같은 결과로 파일을 다시 만듭니다.<br>'+E(lastError)+'</div><button class="primary" id="retryIssue" onclick="retryIssue()">'+(slots.get(cur.id)?.requiresCorrection?'정정 사유 입력 후 새 버전 발급':'문서 생성 재시도')+'</button>':''
  const signedUrl=cur.server&&a?.proof&&WITH_SERVER?Draw.verifyLink(cur.server,a.number):''
  const link=signedUrl?'<div class="publicLink"><div><a id="resultURL" target="_blank" rel="noopener" href="'+E(signedUrl)+'">공개 결과와 발급 상태 확인</a><p class="hint">PDF의 QR 코드를 스캔하거나 이 링크를 공유하세요. 원본 파일은 조회 화면에서 별도로 대조할 수 있습니다.</p></div><button onclick="copyResultURL()">조회 링크 복사</button></div>':''
  html('issuedCard','<div class="spread"><h2>'+E(p.title)+'</h2><span class="tag">'+(old?'구버전 이력':p.mock?'모의 추첨':cur.server?'온라인 발급':'자체 확인')+'</span></div>'+
@@ -21,7 +21,7 @@ function openLog(i){
  '<div class="hint">'+E(a.number+' · '+stamp(cur.time)+' KST'+(cur.server?' · 확인코드 '+cur.server.code:''))+ '</div>'+link+
  '<div class="bar downloads"><button id="dlZip" class="primary" onclick="downloadIssue(\'zip\')">PDF·엑셀 함께 받기</button><button id="dlPdf" onclick="downloadIssue(\'pdf\')">PDF만 받기</button><button id="dlExcel" onclick="downloadIssue(\'xlsx\')">공개 엑셀</button></div>'+
  '<p class="hint">공개본은 아래 조회 필터의 영향을 받지 않습니다. '+(p.policy==='summary'?'명단을 제외한 요약본입니다.':'공개번호만 포함됩니다.')+'</p>'+
- (p.rules==='3.0'?'<div class="row"><button onclick="exportEvidence()">감사 자료 ZIP</button><span class="hint">'+(DrawCapture.get(cur.id)?.video?'공개용 진행 영상 포함 · 창을 닫기 전 저장하세요.':'진행 영상 없음 · 검증 JSON 포함')+'</span></div>':'')+
+ (p.rules==='3.0'?'<div class="row"><button onclick="exportEvidence()">감사 자료 ZIP</button><span class="hint">'+(DrawCapture.get(cur.id)?.video?'공개용 진행 영상 포함 · 창을 닫기 전 저장하세요.':E(DrawCapture.get(cur.id)?.reason||'현재 기기에 영상이 없습니다. 검증 JSON은 별도로 저장됩니다.'))+'</span></div>':'')+
  '<div class="row"><button id="verifyNow" onclick="verifyNow()">검증하기</button><button id="openStage" onclick="present()">발표 화면</button>'+(liveRecord(cur)&&p.rules==='3.0'?'<button onclick="correction()">정정 발급</button>':'')+'<button onclick="saveLog()">암호화 백업</button></div>'+
  (versions.length>1?'<details><summary>이전 발급본과 정정 사유</summary>'+versions.map((x,k)=>'<div class="hrow">'+E(x.number+' · '+x.reason)+' <button onclick="downloadIssue(\'zip\','+k+')">v'+x.version+' 받기</button></div>').join('')+'</details>':''):''))
  $('issuedCard').scrollIntoView({block:'nearest'})
@@ -94,10 +94,12 @@ async function inspectBackup(obj){
   if(r.schema){
    check(r.pre.prev===(all[i-1]?.hash||''),'회차 연결 불일치')
    await Draw.replay(r,seen.get(r.pre.parent))
+   DrawLedger.validate(r.pre)
    for(const a of archive.get(r.id)||[])await Papers.checkFiles(a)
   }
   seen.set(r.id,r)
  }
+ if(obj.pending)DrawLedger.validate(obj.pending.p)
  if(obj.pending)check((await Draw.seal(obj.pending.p)).before===obj.pending.seals.before,'승인 요청 조건 불일치')
 }
 async function loadRecords(){
@@ -113,6 +115,10 @@ async function loadRecords(){
   latestBackup=f?'':k;pending=obj.pending?.p?.scope==='online'&&obj.pending.p.mock===false?obj.pending:null;$('vaultPass').value=password
   $('dlg').close();refreshScope();pendingCard();historyList();dirty=false
   if(log.length)openLog(log.length-1)
+  if(pending){
+   await recoverTask(pending)
+   $('online').scrollIntoView()
+  }
   workflow('보관 자료 검사를 마쳤습니다.');toast('기록을 불러왔습니다.')
  }catch(e){errorBox(e)}finally{if($('unlockBtn'))$('unlockBtn').disabled=false}
 }

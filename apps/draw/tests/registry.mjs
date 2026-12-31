@@ -179,4 +179,17 @@ await call('revoke',{id:legacy.id,reason:'QA'},op,403);
 await call('revoke',{id:legacy.id,reason:'QA'},ad);
 assert.equal((await call('record/'+legacy.code)).status,'revoked');
 db.exec("UPDATE results SET data='{}'");await call('record/'+code,null,'',409);
+// A handover is bound to one approved round. Its actor is the successor.
+const moved=await call('plan',fresh(5),op);
+const tid=crypto.randomUUID(),transfer={original:op,id:moved.id,transferId:tid};
+await call('approve',{id:moved.id},ad);
+await call('run',{id:moved.id,transfer},other,403);
+await call('run',{id:moved.id},other,403,{transfer:{...transfer,id:crypto.randomUUID()}});
+await call('run',{id:moved.id},other,403,{transfer:{...transfer,original:ad}});
+await call('approve',{id:moved.id},other,403,{transfer});
+assert.equal((await call('run',{id:moved.id},other,200,{transfer})).status,'waiting');
+const event=JSON.parse(db.prepare('SELECT event FROM audit WHERE id=? ORDER BY rev DESC LIMIT 1').get(moved.id).event);
+assert.equal(event.data.actor,other);assert.equal(event.data.transferId,tid);
+assert.equal(firstRow(moved.id).data.actor,op);
+assert(!JSON.stringify(await call('record/'+moved.code)).includes(tid));
 console.log(checks+' API checks passed. Signed demo, real BLS vector 42, issuance lifecycle, tamper checks, access boundaries OK.');

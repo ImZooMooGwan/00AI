@@ -54,12 +54,30 @@
 <div id="file" hidden><div id="drop">여기에 파일을 끌어다 놓으세요<label>XLSX · XLS · CSV<input type="file" id="upload" accept=".xlsx,.xls,.csv"></label></div><div class="bar"><button onclick="template()">입력양식 다운로드</button><button onclick="clearFile()">파일 제거</button></div><label>시트<select id="sheet"></select></label></div>
 <div id="mapping" hidden><div class="grid"><label>제목 행 (없으면 0)<input id="head" type="number" value="1"></label><label>데이터 시작 행<input id="first" type="number" value="2"></label></div><div class="grid" id="cols"></div><small>빨간색은 XLSX 셀에 직접 지정한 진한 빨강 RGB 채우기만 감지합니다. 조건부 서식은 제외됩니다.</small></div>
 <div id="dups" hidden><label id="duplicate"></label><select id="dedup"><option>동일 명칭 모두 유지</option><option>같은 명칭은 첫 항목만 유지</option></select></div>
+<details id="ledgerPanel"><summary>접수 원장 대조 <span id="ledgerBadge" class="tag">미대조</span></summary>
+<p class="hint">접수기관이 마감한 원장과 작업 명부의 접수번호 및 제외 여부를 비교합니다. 명부에는 제외·중복·철회 건도 남기고 제외 표시를 하세요. 같은 이름은 모두 유지합니다.</p>
+<label>원장 첫 시트 · XLSX, XLS, CSV<input type="file" id="ledgerFile" accept=".xlsx,.xls,.csv"></label>
+<p class="hint">첫 행은 접수번호, 상태, 사유입니다. 상태는 유효·중복·자격 제외·철회 중 하나로 적습니다. 유효 외에는 근거가 필요합니다. 접수번호는 앞자리 0이 유지되도록 문자로 저장하세요.</p>
+<label><input type="checkbox" id="ledgerConfirm"> 접수기관의 별도 마감본과 공고를 대조했습니다.</label>
+<div class="bar"><button onclick="ledgerTemplate()">원장 양식</button><button onclick="clearLedger()">원장 해제</button></div>
+<div class="hint" id="ledgerStatus" role="status"></div>
+<button id="ledgerDiff" hidden onclick="saveDifferences()">차이 목록 저장 · 내부용</button>
+</details>
 <div id="rosterPreview" class="hint"></div><div class="bar" id="manage"><button onclick="review()">명단 확인 · 개별 제외</button><button onclick="previewHash()">조건 미리보기</button></div>
 </section>
 <section class="panel" id="conditions"><h2><span class="step">02</span>추첨 조건 설정</h2>
 <label id="methodBox">선정 방식<select id="method"><option>일반 · 본선정 및 예비선정</option><option>그룹별 선정</option><option>순서 배정</option><option>팀 편성</option><option>등급별 추첨</option><option>그룹별 순번 배정</option></select></label>
 <div id="special"></div><div class="grid"><label id="pickBox"><span id="pickLabel">본선정 수량</span><input id="pick" type="number" min="1" value="10"></label><label id="backBox">예비선정 수량<input id="back" type="number" min="0" value="0"></label></div>
 <label id="quotaUpload" hidden>그룹 정원표 불러오기<input type="file" accept=".xlsx,.xls,.csv" id="quotaFile"></label><div id="carry" hidden><label><input type="checkbox" id="roll"> 특별선정 미달분을 일반으로 이월</label><div class="issuers"><label>특별 그룹명<input id="specialName" value="특별"></label><label>일반 그룹명<input id="generalName" value="일반"></label></div><small id="carryInfo">공고가 허용하면 본선정 우선으로 채운 뒤 본선정과 예비 부족분을 각각 이월합니다.</small></div><div id="quotas"></div>
+<details id="prefsPanel"><summary>지망별 배정 · 순서 배정 후 내부 처리</summary>
+<p class="hint">명부에 1지망, 2지망 등의 열을 넣고 ‘순서 배정’과 ‘전체 순서 배정’을 선택하세요. 공고에 명시된 규칙과 정원을 승인 전에 고정합니다.</p>
+<label>배정 방식<select id="preferenceMode"><option value="">사용하지 않음</option><option value="rank">순번 우선</option><option value="choice">지망 우선</option></select></label>
+<div id="preferenceFields" hidden>
+<p class="hint">순번 우선은 앞 순번부터 남은 자리 중 가장 높은 지망을 배정합니다. 지망 우선은 전원의 1지망부터 차례로 처리하고 같은 지망끼리는 순번을 따릅니다. 신청하지 않은 곳은 배정하지 않습니다.</p>
+<label>모집명, 정원 · 한 줄에 하나씩<textarea id="capacities" rows="3" placeholder="오전반, 20&#10;오후반, 20"></textarea></label>
+<label><input type="checkbox" id="preferenceConfirm"> 공고의 배정 방식과 정원을 확인했습니다.</label>
+<p class="hint">인증서는 전체 순서를 증명합니다. 지망별 배정표는 내부 결과에서 별도로 저장하세요.</p>
+</div></details>
 <label>제외 번호<input id="exclude" placeholder="예) 3, 7, 15, 20-30, 35~40"></label>
 <details><summary>고급 설정 · 제외 및 표시 단위</summary>
 <label>제외 사유<input id="reason" placeholder="직접 지정한 제외 대상에 적용"></label><label>그룹 제외 (쉼표로 구분)<input id="avoid"></label>
@@ -101,7 +119,14 @@
 </section>
 </article></div>
 <section id="issuedCard" class="panel" hidden></section>
-<section class="panel"><div class="spread"><h2 style="margin:0"><span class="step">04</span>내부 결과 조회</h2><select id="privacy" aria-label="표시 범위"><option>일부 마스킹</option><option>번호만 표시</option><option>번호·명칭 전체</option><option>사용자 지정 열</option></select></div><div id="fields"></div><div id="empty"><svg width="112" height="76" viewBox="0 0 112 76"><g stroke="#8eaef3" stroke-width="2" fill="#eff5ff"><rect x="14" y="15" width="43" height="53" rx="8" transform="rotate(-16 35 41)"/><rect x="56" y="15" width="43" height="53" rx="8" transform="rotate(16 77 41)"/></g><rect x="33" y="5" width="46" height="61" rx="9" fill="#2864e8"/><path d="M45 34l8 8 15-16" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span><b>아직 추첨 결과가 없습니다</b><br><small>추첨을 마치면 선정 결과와 발급 파일을 확인할 수 있습니다.</small></span></div><div id="result" hidden><div id="meta"></div><div class="bar"><select id="view"><option>표</option><option>카드</option><option>번호 목록</option></select><select id="sort"><option>추첨 순서</option><option>번호순</option><option>가나다순</option><option>그룹별</option></select><select id="filter"><option>선정 전체</option><option>본선정</option><option>예비선정</option><option>미선정</option><option>제외</option></select></div><div id="list"></div>
+<section class="panel"><div class="spread"><h2 style="margin:0"><span class="step">04</span>내부 결과 조회</h2><select id="privacy" aria-label="표시 범위"><option>일부 마스킹</option><option>번호만 표시</option><option>번호·명칭 전체</option><option>사용자 지정 열</option></select></div><div id="fields"></div><div id="empty"><svg width="112" height="76" viewBox="0 0 112 76"><g stroke="#8eaef3" stroke-width="2" fill="#eff5ff"><rect x="14" y="15" width="43" height="53" rx="8" transform="rotate(-16 35 41)"/><rect x="56" y="15" width="43" height="53" rx="8" transform="rotate(16 77 41)"/></g><rect x="33" y="5" width="46" height="61" rx="9" fill="#2864e8"/><path d="M45 34l8 8 15-16" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span><b>아직 추첨 결과가 없습니다</b><br><small>추첨을 마치면 선정 결과와 발급 파일을 확인할 수 있습니다.</small></span></div><div id="result" hidden><div id="meta"></div>
+<div id="ledgerOutput" hidden>
+<p class="hint" id="ledgerNote"></p>
+<div class="row"><button id="ledgerBook" onclick="saveLedgerBook()">원장 대조표 · 내부용</button>
+<button id="recheckLedger" onclick="verifyLedgerFile()">마감 원본 재확인</button>
+<button id="receiptIssue" onclick="singleReceipt()">개인별 포함 확인서</button>
+<button id="preferenceBook" onclick="saveAllocation()">지망 배정표 · 내부용</button></div>
+</div><div class="bar"><select id="view"><option>표</option><option>카드</option><option>번호 목록</option></select><select id="sort"><option>추첨 순서</option><option>번호순</option><option>가나다순</option><option>그룹별</option></select><select id="filter"><option>선정 전체</option><option>본선정</option><option>예비선정</option><option>미선정</option><option>제외</option></select></div><div id="list"></div>
 <div class="row"><button onclick="copyPublic(true)">공개번호 복사</button><button onclick="copyPublic(false)">공개 명단 복사</button><button onclick="savePNG()">공개 결과 PNG</button><button id="redraw" onclick="again()">재추첨 · 충원</button></div>
 <details><summary>내부용 파일 · 개인정보 포함</summary><div class="bar"><select id="kind"><option>전체 결과 (6개 시트)</option><option>본선정 명단</option><option>예비선정 명단</option><option>선정 표기 사본</option><option>그룹·팀별 명단</option></select><button onclick="book(1)">내부용 엑셀 저장</button><button onclick="filtered()">조회 내역 저장</button></div><div class="hint">내부용에는 원본 개인정보가 포함됩니다. 사본은 선택한 명단의 값만 저장하며 서식·수식·다른 시트는 보존하지 않습니다.</div></details></div></section>
 <section class="panel"><div class="spread"><h2><span class="step">05</span>추첨 이력 <small id="count">0회</small></h2>
