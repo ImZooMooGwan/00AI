@@ -45,3 +45,25 @@ CREATE TABLE IF NOT EXISTS draw_audit(
  seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL,
  event TEXT NOT NULL, detail TEXT NOT NULL
 );
+
+-- v4 additions are idempotent and leave earlier rounds, membership and signatures unchanged.
+CREATE TABLE IF NOT EXISTS draw_notices(
+ ref TEXT PRIMARY KEY, org TEXT NOT NULL, norm TEXT NOT NULL, notice TEXT NOT NULL,
+ revision INTEGER NOT NULL, deadline TEXT NOT NULL, url TEXT NOT NULL,
+ require_ledger INTEGER NOT NULL, UNIQUE(org,norm)
+);
+CREATE TABLE IF NOT EXISTS draw_transfers(
+ seq INTEGER PRIMARY KEY AUTOINCREMENT, transferId TEXT NOT NULL UNIQUE, round_id TEXT NOT NULL,
+ original TEXT NOT NULL, previous TEXT NOT NULL, successor TEXT NOT NULL, manager TEXT NOT NULL,
+ status TEXT NOT NULL, reason TEXT NOT NULL, requested INTEGER NOT NULL, reviewer TEXT, updated INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS draw_transfer_one ON draw_transfers(round_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS draw_transfer_history ON draw_transfers(round_id,seq);
+CREATE TABLE IF NOT EXISTS draw_proof_parts(
+ code TEXT NOT NULL, digest TEXT NOT NULL, part INTEGER NOT NULL, content TEXT NOT NULL,
+ PRIMARY KEY(code,digest,part)
+);
+CREATE TABLE IF NOT EXISTS draw_receipts(
+ code TEXT NOT NULL, number TEXT NOT NULL, issued INTEGER NOT NULL,
+ PRIMARY KEY(code,number)
+);
