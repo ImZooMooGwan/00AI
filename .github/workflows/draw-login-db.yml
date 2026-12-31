@@ -1,0 +1,47 @@
+name: Provision 00 DRAW sign-in storage
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/draw-login-db.yml", "apps/draw/login/schema.sql"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: draw-login-db
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize isolated DRAW sessions and grants in D1
+        env:
+          CF_ZONE_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_D1_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN2 || secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,os,urllib.request,urllib.error
+          def api(route, key, body=None):
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4/'+route,headers={'Authorization':'Bearer '+os.environ[key],'Content-Type':'application/json'},data=None if body is None else json.dumps(body).encode())
+              try:
+                  with urllib.request.urlopen(req,timeout=25) as res: data=json.load(res)
+              except urllib.error.HTTPError as err:
+                  print("Cloudflare",key,route.split('/')[-1],err.code)
+                  raise SystemExit(1)
+              if not data['success']: raise SystemExit('D1 configuration failed')
+              return data['result']
+          zone,=api('zones?name=00ai.kr&status=active','CF_ZONE_TOKEN')
+          dbs='accounts/'+zone['account']['id']+'/d1/database'
+          name='00ai-draw-login'
+          token='CF_D1_TOKEN'
+          rows=[d for d in api(dbs+'?name='+name,token) if d['name']==name]
+          if len(rows)>1: raise SystemExit('Ambiguous D1 database')
+          db=rows[0] if rows else api(dbs,token,{'name':name,'primary_location_hint':'apac'})
+          sql=Path('apps/draw/login/schema.sql').read_text()
+          for statement in sql.split(';'):
+              if statement.strip():
+                  results=api(dbs+'/'+db['uuid']+'/query',token,{'sql':statement})
+                  if not all(x['success'] for x in results): raise SystemExit('Session schema failed')
+          print('DRAW_LOGIN database binding ID:',db['uuid'])
+          PY
