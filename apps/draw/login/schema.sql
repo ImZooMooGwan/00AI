@@ -67,3 +67,23 @@ CREATE TABLE IF NOT EXISTS draw_receipts(
  code TEXT NOT NULL, number TEXT NOT NULL, issued INTEGER NOT NULL,
  PRIMARY KEY(code,number)
 );
+
+-- v5: additive tables. Existing v4 projects are never promoted implicitly.
+CREATE TABLE IF NOT EXISTS draw_v5_policy(
+ ref TEXT PRIMARY KEY REFERENCES draw_projects(ref), rules TEXT NOT NULL, office TEXT,
+ signed_registration TEXT, published TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS draw_v5_events(
+ seq INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT NOT NULL, round INTEGER NOT NULL,
+ attempt TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+ body TEXT NOT NULL, receipt TEXT, UNIQUE(ref,round,attempt,kind,fingerprint)
+);
+CREATE INDEX IF NOT EXISTS draw_v5_event_order ON draw_v5_events(ref,round,seq);
+CREATE TABLE IF NOT EXISTS draw_v5_permits(
+ grant_id TEXT PRIMARY KEY REFERENCES draw_grants(digest) ON DELETE CASCADE,
+ context TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS draw_v5_evidence(
+ ref TEXT NOT NULL, round INTEGER NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL,
+ document TEXT NOT NULL, PRIMARY KEY(ref,round,kind,fingerprint)
+);
