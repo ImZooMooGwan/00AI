@@ -87,3 +87,10 @@ CREATE TABLE IF NOT EXISTS draw_v5_evidence(
  ref TEXT NOT NULL, round INTEGER NOT NULL, kind TEXT NOT NULL, fingerprint TEXT NOT NULL,
  document TEXT NOT NULL, PRIMARY KEY(ref,round,kind,fingerprint)
 );
+
+-- Self-declared beta affiliations, removed with the login. No directory privileges.
+CREATE TABLE IF NOT EXISTS draw_beta_sessions(
+ session_id TEXT PRIMARY KEY REFERENCES draw_logins(digest) ON DELETE CASCADE,
+ agency TEXT NOT NULL CHECK(length(agency) BETWEEN 1 AND 24),
+ department TEXT NOT NULL CHECK(length(department) BETWEEN 1 AND 24)
+);

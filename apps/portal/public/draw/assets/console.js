@@ -11,9 +11,9 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
 }
 (()=>{
  const $=id=>document.getElementById(id),error=e=>$('msg').textContent=e.message||String(e);
- const roleNames={manager:'총괄 관리자',operator:'실행자',reviewer:'승인자',auditor:'감사 조회',personal:'개인 업무 · 소속 미등록'};
+ const roleNames={manager:'총괄 관리자',operator:'실행자',reviewer:'승인자',auditor:'감사 조회',personal:'개인 계정 · 베타 이용 가능'};
  const states={locking:'등록 확인 중',pending:'승인 대기',approved:'승인 완료',waiting:'난수 대기',drawn:'결과 확정',issued:'발급 완료',revoked:'취소'};
- const fmt=n=>n.toLocaleString('ko-KR'),dept=r=>r.org+' / '+(r.dept||'개인 업무'),year=()=>new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(new Date());
+ const fmt=n=>n.toLocaleString('ko-KR'),dept=r=>r.org?.startsWith('[베타·소속 미확인] ')?r.org:r.org+' / '+(r.dept||'개인 업무'),year=()=>new Intl.DateTimeFormat('en',{timeZone:'Asia/Seoul',year:'numeric'}).format(new Date());
  let data;
  const make=(tag,parent,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;parent.append(e);return e};
  async function request(action,body={}){

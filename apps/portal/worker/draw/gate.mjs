@@ -1,3 +1,4 @@
+import {betaSession,betaPrefix,betaRound,readBeta} from './beta.mjs';
 import {connections,readiness} from './connection.mjs';
 import {staffCheck,enroll,probeServices,officePolicy,board,registerOffice,officeFor,legacyFixture,checkScope,closeCheck,witnessCheck,journal,authenticate,safeDisclosure} from './office.mjs';
 import {session,mint,principalId} from './account.mjs';
@@ -12,7 +13,7 @@ const ref=(o,p)=>rules.digest([clean(o),clean(p).replace(/[-_.·]/g,'')]);
 const guard=(ok,message='해당 작업 권한이 없습니다.',status=403)=>{if(!ok)throw Object.assign(Error(message),{status})};
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});
 const reasonCodes=['최초','추가 모집','선정 포기','자격 변동','오류 정정','공고 변경','기타 사유 기록'];
-const allActions=['agency-id','agency-check','agency-enroll','agency-policy','agency-probe','readiness','office-export',...managementActions,'recover','policy','dashboard','member','register','plan','approve','issue','run','revoke','history'];
+const allActions=['beta-save','beta-profile','agency-id','agency-check','agency-enroll','agency-policy','agency-probe','readiness','office-export',...managementActions,'recover','policy','dashboard','member','register','plan','approve','issue','run','revoke','history'];
 const summaryCols='org,project,round,dept,dual,rate,prior,reason,id,code,status,created,issued,seal,media';
 async function forward(db,user,op,payload,delegate=false,transfer=null,permit=null){
  const read=op.startsWith('record/');
@@ -47,7 +48,7 @@ async function secure(request,env){
  const role=admin?'manager':member?.role||'personal';
  const canWork=['operator','personal','manager'].includes(role);
  const scope=r=>admin||!!(r&&member&&r.org===member.org&&r.dept===member.dept);
- const assigned=r=>admin||(r.dept?scope(r):r.owner===actor&&!member);
+ const assigned=r=>admin||(r.dept?scope(r):r.owner===actor&&(!member||betaRound(r)));
  const now=Date.now(),audit=(event,item)=>stmt('INSERT INTO draw_audit(at,actor,event,detail) VALUES(?,?,?,?)',now,actor,event,JSON.stringify(item));
  const max=['issue','plan'].includes(op)?32*1024*1024:8192;
  guard(Number(request.headers.get('Content-Length')||0)<=max,'요청 크기 초과',413);
@@ -55,6 +56,7 @@ async function secure(request,env){
  const raw=new TextDecoder().decode(buf);
  let b;try{b=JSON.parse(raw)}catch{guard(false,'요청 형식 오류',400)}
  guard(b&&typeof b==='object'&&!Array.isArray(b),'요청 형식 오류',400);
+ if(op==='beta-profile'||op==='beta-save')return betaSession({op,b,db,user,guard,reply});
  const context={env,user,stmt,one,op,role};
  const history=(row,kind,info,before)=>journal({...context,row,kind,info,before});
  if((admin||member)&&['archive','transfers','dashboard','history'].includes(op)){
@@ -115,8 +117,11 @@ async function secure(request,env){
  if(op==='dashboard'){
   const view=admin?['']:member?[' WHERE org=? AND dept=?',member.org,member.dept]:[' WHERE owner=? AND dept=?',actor,''];
   const [where,...args]=view;
-  const rows=await list('SELECT '+summaryCols+",COALESCE((SELECT CASE WHEN status='pending' THEN '' ELSE successor END FROM draw_transfers WHERE round_id=draw_rounds.id AND status IN ('pending','accepted') ORDER BY seq DESC LIMIT 1),owner)=? AS mine FROM draw_rounds"+where+' ORDER BY created DESC LIMIT 1001',actor,...args);
-  const totals=await list("SELECT org,dept,strftime('%Y',issued/1000,'unixepoch','+9 hours') AS year,count(*) AS n,sum(rate) AS estimate FROM draw_rounds"+where+(where?' AND':' WHERE')+" status='issued' AND issued IS NOT NULL GROUP BY org,dept,year",...args);
+  const betaLike=betaPrefix+'%';
+  const rowsWhere=member&&!admin?" WHERE (org=? AND dept=?) OR (owner=? AND dept='' AND org LIKE ?)":where;
+  const rowsArgs=member&&!admin?[...args,actor,betaLike]:args;
+  const rows=await list('SELECT '+summaryCols+",COALESCE((SELECT CASE WHEN status='pending' THEN '' ELSE successor END FROM draw_transfers WHERE round_id=draw_rounds.id AND status IN ('pending','accepted') ORDER BY seq DESC LIMIT 1),owner)=? AS mine FROM draw_rounds"+rowsWhere+' ORDER BY created DESC LIMIT 1001',actor,...rowsArgs);
+  const totals=await list("SELECT org,dept,strftime('%Y',issued/1000,'unixepoch','+9 hours') AS year,count(*) AS n,sum(rate) AS estimate FROM draw_rounds"+where+(where?' AND':' WHERE')+" status='issued' AND issued IS NOT NULL AND NOT (dept='' AND org LIKE ?) GROUP BY org,dept,year",...args,betaLike);
   const projects=member||admin?await list('SELECT ref,org,dept,project,dual,review,rate,key,(SELECT published FROM draw_v5_policy WHERE ref=draw_projects.ref) AS published FROM draw_projects'+where+' ORDER BY created DESC LIMIT 1000',...args):[];
   return reply({role,org:member?.org,dept:member?.dept,rows:rows.slice(0,1000),limited:rows.length>1000,totals,projects,events:admin?await list('SELECT seq,at,event,detail FROM draw_audit ORDER BY seq DESC LIMIT 500'):[]});
  }
@@ -138,6 +143,8 @@ async function secure(request,env){
  }
  if(['agency-policy','register','plan','policy'].includes(op)){
   guard(safe(b.org)&&safe(b.project)&&clean(b.project).replace(/[-_.·]/g,''),'기관과 공고 ID를 확인하세요.',400);
+  const beta=b.org.startsWith(betaPrefix);
+  if(op==='register'||op==='agency-policy')guard(!clean(b.org).startsWith(clean(betaPrefix)),'베타 소속으로 공식 사업을 등록할 수 없습니다.',400);
   const key=await ref(b.org,b.project);
   const project=await one('SELECT * FROM draw_projects WHERE ref=?',key);
   if(op==='register'||op==='agency-policy'){
@@ -164,16 +171,23 @@ async function secure(request,env){
    ]);
    return reply({ok:true,published:registration?.published});
   }
-  guard(canWork);
-  if(project)guard(scope(project)&&b.org===project.org&&b.project===project.project,'등록 기관과 공고 ID, 담당 부서 권한을 확인하세요.');
-  else guard(!member&&!(await one('SELECT 1 FROM draw_projects WHERE org=?',b.org)),'기관 관리자가 해당 사업을 먼저 등록해야 합니다.');
+  if(beta){
+   // This check also runs on plan, so a stale tab cannot seal a modified declaration.
+   const declared=await readBeta(db,user);
+   guard(!project&&declared?.org===b.org,'현재 로그인한 계정의 베타 소속을 확인하고 화면을 새로고침하세요.');
+  }else{
+   guard(canWork);
+   if(project)guard(scope(project)&&b.org===project.org&&b.project===project.project,'등록 기관과 공고 ID, 담당 부서 권한을 확인하세요.');
+   else guard(legacyFixture(env)&&!member&&!(await one('SELECT 1 FROM draw_projects WHERE org=?',b.org)),'베타는 소속 입력 후 시작하세요. 공식 사업은 사업 관리에서 시작하세요.');
+  }
   const round=b.round;
   guard(Number.isSafeInteger(round)&&round>0&&round<=1000000000,'회차를 확인하세요.',400);
   const prev=round===1?null:await one('SELECT * FROM draw_rounds WHERE ref=? AND round=?',key,round-1);
-  guard(round===1||prev&&['issued','revoked'].includes(prev.status)&&prev.code&&assigned(prev),'이전 회차 발급 또는 취소 후 연속된 회차만 등록할 수 있습니다.',409);
+  guard(round===1||prev&&['issued','revoked'].includes(prev.status)&&prev.code&&assigned(prev)&&(!beta||prev.owner===actor),'이전 회차 발급 또는 취소 후 연속된 회차만 등록할 수 있습니다.',409);
   const reason=round===1?'최초':b.reasonCode;
   guard(reasonCodes.includes(reason)&&(round===1||reason!=='최초'),'후속 회차 사유를 선택하세요.',400);
   const policy={dual:!!project?.dual||round>1||b.dual===true,managed:!!project,prior:prev?.code||'',key:project?.key||'',reason};
+  if(beta)policy.beta=true;
   const notice=project?await noticePolicy(one,key):null;
   if(notice){
    guard(now>=Date.parse(notice.deadline),'공고의 접수 마감 이후에만 등록할 수 있습니다.',409);
@@ -232,11 +246,11 @@ async function secure(request,env){
  }
  if(op==='recover'){
   const recoveryId=b.archive===true?b.id:b.requestId;
-  guard(canWork&&typeof recoveryId==='string'&&/^[a-f0-9-]{36}$/i.test(recoveryId)&&typeof b.seal==='string','원본 백업의 등록 정보가 필요합니다.',400);
+  guard(typeof recoveryId==='string'&&/^[a-f0-9-]{36}$/i.test(recoveryId)&&typeof b.seal==='string','원본 백업의 등록 정보가 필요합니다.',400);
   const saved=await one('SELECT * FROM draw_rounds WHERE '+(b.archive===true?'id':'request')+'=?',recoveryId);
   if(b.archive===true)guard(saved&&saved.id&&(saved.issued||saved.status==='drawn'),'보관 회차를 확인하세요.',409);
   if(!saved)return reply({status:'unregistered'});
-  guard(assigned(saved)&&saved.seal===b.seal,'계정 또는 백업의 입력 봉인값을 확인하세요.');
+  guard((canWork||betaRound(saved))&&assigned(saved)&&saved.seal===b.seal,'계정 또는 백업의 입력 봉인값을 확인하세요.');
   const move=saved.id?await currentTransfer(one,saved.id):null;
   guard(move?.status!=='pending','인계 승인 전에는 중단된 작업을 재개할 수 없습니다.',409);
   guard((move?.successor||saved.owner)===actor);
@@ -274,7 +288,7 @@ async function secure(request,env){
  const payload={id:b.id};
  if(op==='approve'){
   if(handover)guard(!own&&actor!==row.owner&&actor!==handover.reviewer&&actor!==handover.previous,'인계 당사자와 인계 검토자는 회차를 승인할 수 없습니다.');
-  if(own)guard(canWork&&!row.dual&&b.self===true,'이 회차는 다른 승인자의 승인이 필요합니다.');
+  if(own)guard((canWork||betaRound(row))&&!row.dual&&b.self===true,'이 회차는 다른 승인자의 승인이 필요합니다.');
   else guard(admin||role==='reviewer');
   delegate=!own&&!admin;
   payload.self=own;
@@ -285,7 +299,7 @@ async function secure(request,env){
   }
  }else if(op==='revoke')payload.reason=b.reason;
  else{
-  guard(own&&canWork);
+  guard(own&&(canWork||betaRound(row)));
   if(row.dual&&!row.reviewer)guard(false,'승인 기록이 저장되지 않았습니다. 기존 승인자가 승인 요청을 다시 확인하세요.',409);
   if(op==='issue'){
    const d=await forward(db,user,'record/'+row.code);

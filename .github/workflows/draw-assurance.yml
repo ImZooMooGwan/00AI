@@ -38,6 +38,7 @@ jobs:
       - name: Test DRAW screens in Chrome
         run: |
           npm install --prefix /tmp/drawqa --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+          node apps/draw/tests/beta-v52.mjs
           node apps/draw/tests/screens.mjs
           node apps/draw/tests/ledger-browser.mjs
           node apps/draw/tests/management-browser.mjs

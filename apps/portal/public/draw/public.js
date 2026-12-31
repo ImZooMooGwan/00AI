@@ -17,6 +17,7 @@ function entry(dl,key,value,code=false) {
   if (code) append(append(dl,'dd'),'code',value);
   else append(dl,'dd',value);
 }
+const betaRecord=d=>typeof d.org==='string'&&d.org.startsWith('[베타·소속 미확인] ');
 const labels={pending:'승인 대기',approved:'승인 완료',waiting:'난수 대기',drawn:'추첨 확정',issued:'발급 완료',revoked:'취소됨',delayed:'난수 확인 지연',corrected:'정정 발급'};
 const fmt=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})+' KST';
 const num=n=>n.toLocaleString('ko-KR');
@@ -288,10 +289,11 @@ async function showAssurance(d,cfg){
      status+(historic?'. 이 문서는 현재 효력이 없습니다.':''),historic||result==='summary'?'warn':'ok');
    enableReceipt(d,proof.layout);
    $('officeLink').replaceChildren();
-   if(policy.office?.version===5&&/^[0-9a-f]{64}$/.test(policy.office.published)){
+   if(betaRecord(d))set('officeLink','베타 테스트 · 본인이 입력한 소속이며 재직 확인을 거치지 않았습니다.');
+   else if(policy.office?.version===5&&/^[0-9a-f]{64}$/.test(policy.office.published)){
     append($('officeLink'),'a','기관 사업 · 회차 기록과 이의신청 안내').href='/draw/verify?board='+policy.office.published;
    }else set('officeLink',policy.managed?'이전 등록 사업 · v5 기관 확인 대상 아님':'개인 업무 · 기관 소속 미확인');
-   notice('proofState',(d.status==='revoked'?'취소된 회차 · ':'')+status+' · '+(policy.managed?'등록 사업':'개인 업무 · 기관 소속 미확인')+
+   notice('proofState',(d.status==='revoked'?'취소된 회차 · ':'')+status+' · '+(betaRecord(d)?'베타 테스트 · 소속 미확인':policy.managed?'등록 사업':'개인 업무 · 기관 소속 미확인')+
     (policy.key?' · 등록키 승인 서명 일치':'')+
     (policy.register?' · 접수 원장 대조 기록 있음':' · 이번 회차는 접수 원장 대조 기록 없음')+
     (proof.layout.move?' · 본선정 '+proof.layout.move[4]+'명, 예비 '+proof.layout.move[5]+'명 이월':''),historic?'warn':'');
@@ -351,11 +353,13 @@ function displayRecord(d,number,assignment){
   const superseded=Boolean(selected&&selected.number!==d.number);
   const revoked=d.status==='revoked';
   const valid=d.status==='issued'&&!superseded&&selected;
-  const demo=d.mock?'모의 추첨 · ':'';
+  const beta=betaRecord(d);
+  const demo=d.mock?'모의 추첨 · ':beta?'베타 테스트 · ':'';
   const scope='종이 문서는 공개 결과와 비교하고 PDF·엑셀은 파일 원본을 대조하세요.';
   if(revoked)state('bad',demo+'취소됨 · 무효','이 회차는 취소되었습니다. 발급된 모든 문서는 효력이 없습니다.');
   else if(superseded)state('warn',demo+'정정 전 문서','이 발급번호는 정정되어 효력이 없습니다. 최신 발급본을 확인하세요.');
   else if(valid&&d.mock) state('warn','모의 추첨 · 발급 기록 확인','실제 선발 효력이 없는 예시입니다. '+scope);
+  else if(valid&&beta)state('warn','베타 테스트 · 발급 서명 확인','소속은 본인이 입력했습니다. 재직 여부와 기관 승인은 확인되지 않았으며 실제 선정에 사용할 수 없습니다.');
   else if(valid)state('ok','유효한 발급 기록 · 서명 확인','발급번호와 최신 등록 이력이 일치합니다. '+scope);
   else state('',demo+(labels[d.status]||'발급 상태 미확인'),'아직 유효한 인증서가 발급되지 않았습니다.');
   set('checkedAt','발급 상태 확인 · '+fmt(d.statusProof.data.time));
@@ -363,6 +367,7 @@ function displayRecord(d,number,assignment){
   if(revoked)panel('document','취소됨','이 회차의 문서는 사용할 수 없습니다. 발급기관에 문의하세요.','bad');
   else if(superseded)panel('document','정정 전 문서','최신 발급본에서 상태를 다시 확인하세요.','warn','/draw/verify/'+d.code+'?number='+encodeURIComponent(latest.number),'최신 발급본 확인');
   else if(d.mock)panel('document','예시 문서','실제 선발 효력이 없습니다.','warn');
+  else if(beta&&valid)panel('document','베타 발급본','테스트로 발급한 문서입니다. 기관 공식 선정 효력이 없습니다.','warn','#results','테스트 결과 보기');
   else if(valid)panel('document','현재 유효','문서와 화면의 발급번호를 비교하세요.','ok','#results','추첨 결과 보기');
   else panel('document','미발급','발급을 마친 뒤 다시 조회하세요.');
   if(d.mock){
@@ -377,6 +382,7 @@ function displayRecord(d,number,assignment){
     append(box,'code',selected.number);
   }
   const info=$('info');
+  if(beta)entry(info,'발급 구분','베타 테스트 · 소속 직접 입력 · 공식 선정용 사용 불가');
   if(d.time)entry(info,'추첨 시각',fmt(d.time));
   if(selected)entry(info,'발급 등록',fmt(selected.registered));
   if(!selected)entry(info,'등록 요청',fmt(d.created));
@@ -555,8 +561,8 @@ async function checkFile(){
     const valid=d.status==='issued'&&m.number===d.number;
     const matched=digest===(/\.pdf$/i.test(f.name)?m.pdf:m.xlsx);
     const result=!matched?'파일 불일치 · 발급번호와 원본 파일을 확인하세요.':!valid?'파일 일치 · 현재 유효한 문서가 아닙니다.':
-      d.mock?'파일 일치 · 모의 발급 원본과 같습니다.':'파일 일치 · 이 발급번호의 원본과 같습니다.';
-    const tone=valid&&matched?(d.mock?'warn':'ok'):'bad';
+      d.mock?'파일 일치 · 모의 발급 원본과 같습니다.':betaRecord(d)?'파일 일치 · 베타 테스트 원본입니다. 공식 선정용으로 사용할 수 없습니다.':'파일 일치 · 이 발급번호의 원본과 같습니다.';
+    const tone=valid&&matched?(d.mock||betaRecord(d)?'warn':'ok'):'bad';
     original(matched?'파일 일치':'파일 불일치',m.number+' · '+result,tone);
     notice('match',result,tone);
   } catch {

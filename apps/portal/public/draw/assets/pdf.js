@@ -162,9 +162,10 @@
     }
     function rule(top,c=line,h=.6){rect(L,top,W,h,c);}
     if (!d.online || d.mock || !d.url || !d.qr?.length) throw Error('QR 확인코드가 있는 온라인 발급 기록이 필요합니다.');
-    const heading='추첨 결과 인증서';
-    const badge='온라인 발급';
-    const mark=d.channel||'온라인 발급 · 등록 내역 확인용';
+    const beta=d.org?.startsWith('[베타·소속 미확인] ');
+    const heading=beta?'베타 테스트 결과서':'추첨 결과 인증서';
+    const badge=beta?'공식 선정용 사용 불가':'온라인 발급';
+    const mark=beta?'베타 테스트 · 소속 직접 입력 · 공식 선정용 사용 불가':d.channel||'온라인 발급 · 등록 내역 확인용';
     const orderOnly=!!d.orderOnly, counts=d.counts, groups=d.groups||[], heads=d.heads||[], rows=d.rows||[];
     function page() {
       pg=[]; pages.push(pg);
@@ -227,7 +228,7 @@
     y+=71;
     section('01','추첨 개요',badge+'  /  추첨 시각은 서버 기준');
     const description=[
-      ['주최 기관',d.org,'회차', '제'+d.round+'회 · '+(d.action||'신규 추첨')],
+      [beta?'입력 소속':'주최 기관',d.org,'회차', '제'+d.round+'회 · '+(d.action||'신규 추첨')],
       ['추첨 일시',d.time,'최초 발급',d.firstIssued||d.issued],
       ['추첨 방법',d.method,'추첨 ID',String(d.drawId||'').slice(0,18)],
       ['처리 규칙',d.algorithm,'버전','선정 시스템 2.0 · 문서 '+(d.version||1)]
@@ -245,7 +246,7 @@
       y+=h; rule(y);
     }
     y+=17;
-    const notice='공공 선정 시스템 00 DRAW의 전자서명으로 이 서비스의 발급 기록을 확인합니다. 인쇄 내용은 조회 결과와 비교하고, 전자 파일은 조회 화면에서 원본과 대조하세요.';
+    const notice=beta?'소속은 본인이 입력했습니다. 재직 여부와 기관 승인은 확인되지 않았습니다. QR 코드로 테스트 결과와 발급 파일의 일치 여부를 확인할 수 있습니다.':'공공 선정 시스템 00 DRAW의 전자서명으로 이 서비스의 발급 기록을 확인합니다. 인쇄 내용은 조회 결과와 비교하고, 전자 파일은 조회 화면에서 원본과 대조하세요.';
     const notes=[notice];
     if (d.note) notes.push(d.note);
     if (!rows.length&&!d.note?.includes('요약')) notes.push('요약본입니다. 공개 명단을 수록하지 않았습니다.');

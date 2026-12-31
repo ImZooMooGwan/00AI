@@ -10,10 +10,10 @@
   let address = '', busy = false, expires = 0, timer;
   // An address edit must not reset the previous address's resend countdown.
   const issued = new Map();
-  $('task').textContent = management?'00 DRAW · 사업 관리':admin ? '00 DRAW · 승인 관리' : '00 DRAW · 추첨 업무';
+  $('task').textContent = management?'00 DRAW · 사업 관리':admin ? '00 DRAW · 승인 관리' : office!==null?'00 DRAW · 공식 추첨 업무':'00 DRAW · 베타 테스트';
   $('roleInfo').textContent = admin ? '승인 관리는 지정된 관리자 전용입니다. 부서 승인자는 사업 관리에서 검토하세요.' :
     management || office !== null ? '기관 공식 사업은 소속·재직 확인과 추가 인증이 필요합니다.' :
-    '개인 업무의 첫 회차만 허용된 경우에 직접 승인할 수 있습니다. 기관 공식 사업은 사업 관리에서 시작하세요.';
+    '로그인 후 기관명과 부서명을 직접 입력하세요. 베타 테스트는 재직 확인 요청 없이 시작합니다. 테스트용 자료만 사용하세요.';
 
   function message(text = '', error = false) {
     $('notice').textContent = error ? '' : text;

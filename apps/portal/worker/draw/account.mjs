@@ -112,7 +112,7 @@ export async function accountApi(request,env){
           return r.ok && (await r.json()).auth===true;
         })(),
         (async()=>{
-          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b, EXISTS(SELECT 1 FROM draw_session_actors) AS c, EXISTS(SELECT 1 FROM draw_rounds) AS rounds FROM draw_account_key WHERE slot=1 AND length(material)=64').first();
+          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b, EXISTS(SELECT 1 FROM draw_session_actors) AS c, EXISTS(SELECT 1 FROM draw_rounds) AS rounds, EXISTS(SELECT 1 FROM draw_beta_sessions) AS beta FROM draw_account_key WHERE slot=1 AND length(material)=64').first();
           return r?.ready===1;
         })()
       ]);

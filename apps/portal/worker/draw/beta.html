@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f7fc">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>내 소속 입력 · 00 DRAW 베타</title>
+<link rel="icon" href="/draw/favicon.svg" type="image/svg+xml">
+<style>
+:root{--ink:#102344;--blue:#2855ee;--text:#485c79;--line:#dce5f2;--error:#a62236}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;font:16px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;color:var(--ink);letter-spacing:-.028em;word-break:keep-all;overflow-wrap:anywhere;background:radial-gradient(ellipse at 75% 31%,#e0eaff 0,transparent 46%),linear-gradient(180deg,#f8fbff,#f4f7fc)}
+h1,p{margin:0}a{color:inherit;text-decoration:none}
+header{background:#fff;border-bottom:1px solid var(--line)}
+nav,.brand,.line,.previewTitle,.foot,.primary{display:flex;align-items:center}
+nav,.line{justify-content:space-between;gap:12px}
+nav{width:min(1160px,89%);margin:auto;min-height:80px}
+.brand{font-size:19px;font-weight:780;letter-spacing:-.06em;gap:11px}
+.brand small{font:800 15px Arial,sans-serif;letter-spacing:-.045em;color:var(--blue)}
+main{margin:auto;width:min(100%,560px);padding:clamp(20px,5vh,62px) 18px}
+section{padding:34px 38px;border:1px solid var(--line);border-radius:26px;background:#fff;box-shadow:0 20px 55px #173a890d,0 3px 8px #173a8906}
+.line{flex-wrap:wrap;gap:8px;font-weight:650;font-size:14px}
+.badge{border-radius:9px;background:#ebf1ff;color:#2047c9;padding:5px 11px}
+#account{letter-spacing:0;color:var(--text)}
+h1{font-size:clamp(26px,6vw,32px);line-height:1.25;letter-spacing:-.055em;font-weight:780;margin:19px 0 10px}
+p{color:var(--text)}
+form{margin:20px 0 0}
+label{font-weight:690;font-size:15px;display:block}
+input,button{appearance:none;font:inherit;letter-spacing:inherit}
+input{margin:6px 0 14px;min-width:0;width:100%;padding:11px 14px;color:var(--ink);background:#f8faff;border:1px solid #cdd9e9;min-height:50px;border-radius:13px}
+input:focus{border-color:var(--blue);background:#fff}
+input::placeholder{color:#687b95}
+input[aria-invalid=true]{border-color:var(--error)}
+button{border:none;background:none;font-weight:700;cursor:pointer}
+button:disabled{cursor:default}
+nav button{font-size:14px;color:var(--text);padding:8px 12px;min-height:44px;border:1px solid var(--line);border-radius:12px}
+.preview{margin:4px 0 12px;border-radius:13px;padding:14px 16px;background:#eff4ff}
+.previewTitle{gap:7px;color:#3056ac;font-size:14px;font-weight:700;margin-bottom:5px}
+svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#betaPreview{font-weight:650;color:var(--ink)}
+.note,#error,#notice,noscript{font-size:14px}
+#error,noscript{color:var(--error)}
+#notice{color:#19468a}
+#error:not(:empty),#notice:not(:empty){margin-top:12px}
+.primary{width:100%;color:white;background:var(--blue);min-height:54px;padding:11px;border-radius:13px;box-shadow:0 6px 15px #2855ee1a;justify-content:center;gap:10px;margin-top:20px}
+.primary:hover:enabled{background:#193ec7}
+.primary:disabled{color:#edf2ff;background:#607ace;box-shadow:none}
+.foot{justify-content:center;gap:20px;flex-wrap:wrap;margin-top:20px;font-size:14px;font-weight:650;color:#214bc2}
+a:hover,nav button:enabled:hover{text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:3px solid #7294ff;outline-offset:3px}
+@media(max-width:600px){nav{width:91%;min-height:66px}.brand{font-size:17px;gap:8px}.brand img{width:34px;height:34px}.brand small{display:none}section{padding:24px 21px;border-radius:22px}main{padding:20px 13px}h1{margin-top:15px}.intro{font-size:15px}.preview{padding:12px}.foot{margin-top:15px}}
+@media(max-width:350px){section{padding:20px 16px}.line{font-size:13px}.brand{font-size:16px}nav button{padding:6px 8px}}
+</style>
+<script defer src="/draw/session.js?v=52"></script>
+<script defer src="/draw/assets/beta.js?v=52"></script>
+</head>
+<body>
+<header><nav aria-label="주 메뉴">
+  <a href="/draw/" class="brand"><img src="/draw/favicon.svg" width="40" height="40" alt="">공공 선정 시스템 <small>00 DRAW</small></a>
+  <button id="signOut" type="button">로그아웃</button>
+</nav></header>
+<main>
+<section aria-labelledby="title">
+  <div class="line"><span class="badge">00 DRAW 베타</span><span id="account"></span></div>
+  <h1 id="title">내 소속 입력</h1>
+  <p class="intro">재직 확인 요청 없이 소속을 직접 입력하면 됩니다. 가상 명부만 사용하고 공식 선정에는 사용하지 마세요.</p>
+  <form id="affiliation" autocomplete="off" novalidate>
+    <label for="agency">기관명</label>
+    <input id="agency" maxlength="24" required placeholder="예) 대전광역시" aria-describedby="betaPreview error" disabled>
+    <label for="department">부서명</label>
+    <input id="department" maxlength="24" required placeholder="예) 청년정책과" aria-describedby="betaPreview error" disabled>
+    <div class="preview">
+      <div class="previewTitle">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><path d="M2 12c5-10 15-10 20 0-5 10-15 10-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>
+        인증서와 QR 조회 화면에 공개되는 소속
+      </div>
+      <p id="betaPreview">[베타·소속 미확인] 기관명 / 부서명</p>
+    </div>
+    <p class="note">입력한 소속은 이번 로그인 동안 적용됩니다. 수정하거나 로그아웃해도 이미 발급한 문서와 공개 기록은 유지됩니다.</p>
+    <p role="alert" id="error"></p>
+    <p role="status" id="notice">로그인 정보를 확인하고 있습니다.</p>
+    <button type="submit" id="betaStart" class="primary" disabled>베타 추첨 시작<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    <noscript>소속을 입력하려면 자바스크립트를 사용 설정하세요.</noscript>
+  </form>
+</section>
+<div class="foot"><a href="/draw/manual">이용 매뉴얼</a><a href="/draw/console">공식 사업 관리</a></div>
+</main>
+</body>
+</html>

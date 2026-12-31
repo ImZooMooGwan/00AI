@@ -109,6 +109,7 @@ async function previewHash(custom=null){
    }
   }
   const p=custom||deskPlan()
+  if(betaOrg)check(p.org===betaOrg,'현재 베타 소속과 다릅니다. 소속을 확인하고 다시 진행하세요.')
   check([p.org,p.title,p.project].every(Draw.safeText)&&(!p.groupsPublic||p.q.every(x=>Draw.safeText(x[0]))),'공개할 제목·기관·사업 ID·분류명에서 연락처와 특수문자를 제거하세요.')
   check(WITH_SERVER&&p.scope==='online'&&!p.mock,'이전 방식으로 발급한 기록은 조회만 가능합니다.')
   if(!serverConfig)serverConfig=await bridge('config')
@@ -129,6 +130,7 @@ async function previewHash(custom=null){
   if(p.change||p.action==='추가 추첨')p.move=null
   const reasonCode=v('reasonCode')||(p.change?'선정 포기':p.action==='추가 추첨'?'추가 모집':'')
   const policy=await drawPolicy({org:p.org,project:p.project,round:p.round,dual:ck('dual'),reasonCode})
+  if(betaOrg)check(policy.beta===true&&!policy.managed&&!policy.office,'베타 소속을 다시 확인하세요.')
   if(policy.office){
    check(officeReady===policy.office.published,'사업 관리에서 공식 업무 시작을 선택하고 인증을 확인하세요.')
    check(!p.groupsPublic,'모집유형 실제 명칭을 숨겨 주세요.')
@@ -147,12 +149,12 @@ async function previewHash(custom=null){
    const upper=(maxLabel+maxCode+30)*(p.a+p.b)+Draw.enc(JSON.stringify(preview.groups)).length+4096
    check(upper<=16*1024*1024,'공개 결과가 너무 큽니다. 그룹명·공개번호를 줄이거나 요약 발급을 선택하세요.')
   }
-  const title='온라인 인증서 · 승인 요청'
+  const title=policy.beta?'베타 테스트 · 공식 선정용 사용 불가':'온라인 인증서 · 승인 요청'
   dialog('추첨 조건 최종 확인','<div class="paperPreview"><small>'+title+'</small><h2>'+E(p.title)+'</h2><p>'+E(p.org+'  /  '+p.project+'  /  '+p.round+'회 · '+p.method+' · '+p.action)+'</p>'+
   '<b>등록 '+p.rows.length+' · 제외 '+(p.rows.length-valid)+' · 유효 '+valid+' · '+(ord?'배정 ':'본선정 ')+p.a+(ord?'':' · 예비 '+p.b)+'</b><p>동일 명칭 '+p.dupCount+'건 '+(p.skipDup?'제거':'유지')+' · 수동 복원 '+p.restores.length+'건</p>'+
   '<div class="scroll">'+table(['공개 구분','유효',ord?'배정':'본선정','예비'],preview.groups)+'</div>'+
   (p.policy==='summary'?'<p>공개 명단 생략</p>':'<p class="hint">공개번호 형식　'+E(p.rows.find(r=>!r.x)?.code)+' · 공개 전용 번호인지 확인하세요.</p>')+
-  '<p>'+E((policy.managed?'기관 등록 사업':'미등록 개인 업무 · 기관 소속 미확인')+' · '+(policy.dual?'분리 승인 필수':'직접 승인 가능')+' · '+policy.reason+(policy.prior?' · 이전 '+policy.prior:'')+(p.move?' · 이월 본선정 '+p.move[4]+' / 예비 '+p.move[5]:''))+'</p>'+
+  '<p>'+E((policy.beta?'베타 · 본인 입력 소속':policy.managed?'기관 등록 사업':'미등록 개인 업무 · 기관 소속 미확인')+' · '+(policy.dual?'분리 승인 필수':'직접 승인 가능')+' · '+policy.reason+(policy.prior?' · 이전 '+policy.prior:'')+(p.move?' · 이월 본선정 '+p.move[4]+' / 예비 '+p.move[5]:''))+'</p>'+
   (policy.office?'<p>기관 공식 공고 · '+(policy.office.witness?'입회 서명 필수':'입회 선택')+' · 공개 최소 '+policy.office.minimum+'명 · 결원 처리 '+E(({hold:'중단',transfer:'유형 전환',unfilled:'미충원',renotice:'재공고'})[policy.vacancy.mode])+'</p>':'')+
   '<p>'+E(DrawLedger.summary(p))+'</p>'+
   '<small>입력 봉인값</small><code>'+seals.before+'</code></div>'+
@@ -374,6 +376,23 @@ function correction(){
  slots.set(r.id,Papers.newIssue(r,a,v('correctOrg'),v('correctReason')));$('dlg').close();await checkpoint(r);retryIssue()}
 }
 
+// Only the authenticated work route can inject the current declaration.
+const betaOrg=decodeURIComponent($('officeMessage')?.dataset.betaOrg||'')
+if(betaOrg){
+ const bar=$('officeMessage'),strong=document.createElement('strong'),edit=document.createElement('a')
+ strong.textContent=betaOrg
+ edit.href='/draw/work?affiliation=edit';edit.textContent='소속 수정'
+ edit.addEventListener('click',e=>{
+  if((pending||dirty||v('title'))&&!confirm('소속 수정 화면으로 이동하면 저장하지 않은 작업이 사라집니다. 계속할까요?'))e.preventDefault()
+ })
+ bar.replaceChildren(strong,'　',edit,document.createElement('br'),'가상 자료만 사용하세요. 소속과 베타 결과는 QR로 공개되며 공식 선정에 사용할 수 없습니다.')
+ $('org').value=betaOrg;$('org').readOnly=true;$('org').title=betaOrg
+ $('orgLabel').textContent='베타 소속'
+ $('project').value='B-'+crypto.randomUUID().slice(0,8).toUpperCase()
+ $('approvalNote').textContent='사업 ID를 자동으로 만들었습니다. 같은 사업의 후속 회차는 기존 ID를 입력하세요.'
+ $('preflight').parentElement.lastChild.textContent=' 테스트용 명부와 선정·예비 인원을 확인했습니다.'
+ $('dataCheck').parentElement.lastChild.textContent=' 실제 개인정보를 넣지 않았고 소속과 결과가 공개됨을 확인했습니다.'
+}
 let officeReady=''
 async function openOffice(){
  const ref=new URLSearchParams(location.search).get('office')

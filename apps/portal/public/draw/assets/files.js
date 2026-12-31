@@ -7,18 +7,24 @@ const jsonBytes=o=>enc(JSON.stringify(o,null,2))
 function worksheet(w,title,data,widths){
  const sh=XLSX.utils.aoa_to_sheet(data.map(row=>row.map(clean)))
  sh['!cols']=widths.map(wch=>({wch}))
- if(title==='공개 결과'&&data.length>1)sh['!autofilter']={ref:sh['!ref']}
+ if((title==='공개 결과'||title==='베타 공개 결과')&&data.length>1)sh['!autofilter']={ref:sh['!ref']}
  XLSX.utils.book_append_sheet(w,sh,title)
 }
 function excel(d){
+ const beta=d.org?.startsWith('[베타·소속 미확인] ')
  const w=XLSX.utils.book_new()
  const [all,ex,valid,a,b,rest]=d.counts
  const meta=[['항목','내용'],['서비스','공공 선정 시스템 00 DRAW'],['문서 구분','추첨 결과 인증서'],['발급번호',d.number],['주최 기관',d.org],['추첨명',d.title],['추첨 ID',d.drawId],['회차',d.round],['추첨 시각',d.time],['최초 발급 시각',d.firstIssued||d.issued],['문서 발급 시각',d.issued],['이전 문서',d.previous||''],['시각 기준',d.online?'발급 서버 (추첨) · 기기 (문서 작성)':'기기 시각'],['방법',d.method],['처리',d.action],['엔진',d.algorithm],['전체',all],['제외',ex],['유효',valid],[d.orderOnly?'배정':'본선정',a],['예비',b],['미배정',rest],['명단 봉인',d.hashes[0]],['설정 봉인',d.hashes[1]],['결과 검증값',d.hashes[2]],['비고',d.note]]
+ if(beta){
+  meta[2][1]='베타 테스트 결과서 · 공식 선정용 사용 불가'
+  meta[4][0]='입력 소속'
+  meta.splice(3,0,['확인 범위','본인이 입력한 소속입니다. 재직 여부와 기관 승인은 확인되지 않았습니다.'])
+ }
  if(d.channel)meta.push(['처리 구분',d.channel])
  if(d.online)meta.push(['확인코드',d.code],['발급 내역',d.url],['난수 출처',d.beacon])
- worksheet(w,'발급 정보',meta,[22,90])
- worksheet(w,'공개 결과',[d.heads,...d.rows],d.heads.map(()=>29))
- worksheet(w,'유형별 집계',[['구분','유효',d.orderOnly?'배정':'본선정','예비'],...d.groups],[36,18,18,18])
+ worksheet(w,beta?'베타 발급 정보':'발급 정보',meta,[22,beta?132:90])
+ worksheet(w,beta?'베타 공개 결과':'공개 결과',[d.heads,...d.rows],d.heads.map(()=>29))
+ worksheet(w,beta?'베타 유형별 집계':'유형별 집계',[['구분','유효',d.orderOnly?'배정':'본선정','예비'],...d.groups],[36,18,18,18])
  const x=XLSX.write(w,{bookType:'xlsx',type:'array',compression:true})
  return new Uint8Array(x)
 }
@@ -38,7 +44,8 @@ function bundle(issue){
 async function issue(rec,slot,sign){
  must(rec.pre.scope==='online'&&rec.server&&!rec.pre.mock&&!rec.server.mock,'승인된 온라인 추첨만 발급할 수 있습니다.')
  const d=Draw.publicData(rec,slot)
- d.channel=rec.pre.guard?.office?'기관 등록 · 분리 승인':rec.pre.guard?.managed?'이전 등록 사업':'개인 업무 · 기관 소속 미확인'
+ if(rec.pre.org?.startsWith('[베타·소속 미확인] '))must(d.org===rec.pre.org,'베타 테스트 발급 소속이 변경되었습니다.')
+ d.channel=d.org?.startsWith('[베타·소속 미확인] ')?'베타 테스트 · 소속 직접 입력 · 공식 선정용 사용 불가':rec.pre.guard?.office?'기관 등록 · 분리 승인':rec.pre.guard?.managed?'이전 등록 사업':'개인 업무 · 기관 소속 미확인'
  const xlsx=slot.prepared?decode(slot.prepared.xlsx):excel(d)
  d.hashes[3]=await sha(xlsx)
  const pdf=slot.prepared?decode(slot.prepared.pdf):await makePDF(d)

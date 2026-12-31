@@ -94,7 +94,7 @@
 <section class="panel issuePanel">
   <div id="params">
     <div class="spread"><h2><span class="step">03</span>인증서 발급 설정</h2><small>PDF · XLSX</small></div>
-<div class="issuers"><label>주최 기관<input id="org" required placeholder="기관명" maxlength="64"></label><label>사업 · 공고 ID<input id="project" required placeholder="예) YOUTH-01" maxlength="60"></label><label>회차<input type="number" id="round" min="1" value="1"></label></div>
+<div class="issuers"><label><span id="orgLabel">주최 기관</span><input id="org" required placeholder="기관명" maxlength="64"></label><label>사업 · 공고 ID<input id="project" required placeholder="예) YOUTH-01" maxlength="60"></label><label>회차<input type="number" id="round" min="1" value="1"></label></div>
 <div class="grid"><label>공개 명단<select id="numberPolicy"><option value="auto">공개번호 자동 선택</option><option value="column">공개번호 열 사용</option><option value="generated">공개번호 무작위 생성</option><option value="summary">명단 비공개 · 요약만</option></select></label>
 <label>모집유형·등급 표시<span class="choice"><input type="checkbox" id="publishGroups"> 실제 명칭 공개 승인</span></label></div>
 <p class="hint" id="policyNote"></p><p class="hint disclosure" id="disclosure" hidden>QR 코드로 누구나 결과를 조회할 수 있습니다. 공개 항목에는 이름과 연락처를 넣지 마세요.</p>
@@ -108,7 +108,7 @@
       <label><input type="checkbox" id="dataCheck"> 처리 근거·위탁 및 국외 이전 여부·보존 기한 확인, 공개번호와 공개 항목의 개인정보 점검 완료</label>
       <label><input type="checkbox" id="dual"> 다른 승인자 필수 (사업 설정·후속 회차는 자동 적용)</label>
       <label>후속 회차 사유<select id="reasonCode"><option value="">해당 시 선택</option><option>추가 모집</option><option>선정 포기</option><option>자격 변동</option><option>오류 정정</option><option>공고 변경</option><option>기타 사유 기록</option></select></label>
-      <p class="hint">등록된 사업은 배정된 부서 권한이 필요합니다. <a href="/draw/console" target="_blank">사업 및 부서 확인</a></p></details>
+      <p class="hint" id="approvalNote">등록된 사업은 배정된 부서 권한이 필요합니다. <a href="/draw/console" target="_blank">사업 및 부서 확인</a></p></details>
       <label for="vaultPass">복구 암호<input id="vaultPass" type="password" minlength="10" autocomplete="new-password" placeholder="10자 이상 직접 설정" aria-describedby="backupHint" required></label>
       <p class="hint" id="backupHint">백업을 열 때 쓰는 암호입니다. <br>잊지 않도록 따로 보관하세요.</p>
     </div>

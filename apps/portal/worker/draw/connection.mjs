@@ -10,7 +10,7 @@ export function readiness(env){
  const keys=purposes.map(k=>env['DRAW_'+k+'_PUBLIC_KEY']);
  const services=Object.fromEntries(purposes.map((s,i)=>[s,!!(valid&&typeof env['DRAW_'+s]?.fetch==='function'&&
   key(keys[i])&&keys.filter(x=>x===keys[i]).length===1)]));
- return {version:'5.1',configured:services.AUTHORITY&&services.CLOSE&&services.ANCHOR,services};
+ return {version:'5.2',configured:services.AUTHORITY&&services.CLOSE&&services.ANCHOR,services};
 }
 export function connections(env,transport=fetch){
  const raw=env.DRAW_AGENCY_V1;

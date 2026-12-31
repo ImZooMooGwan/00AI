@@ -30,8 +30,14 @@ td details{margin:0;padding:0;border:0}td summary{font-size:14px;margin-bottom:5
 #agency p:empty,#policyStatus:empty{display:none}
 @media(max-width:550px){h1{font-size:25px}h2,summary{font-size:18px}header{padding:16px 0}nav{gap:10px}nav strong{width:100%}#totals{gap:9px}#totals strong{font-size:22px}}
 </style>
-<header><nav><strong>00 DRAW</strong><a href="/draw/work">추첨 업무</a><a href="/draw/admin">승인 관리</a><a href="/draw/manual">매뉴얼</a><a href="/draw/verify">인증서 조회</a><button id="signOut">로그아웃</button></nav></header>
+<header><nav><strong>00 DRAW</strong><a href="/draw/work">베타 추첨</a><a href="/draw/admin">승인 관리</a><a href="/draw/manual">매뉴얼</a><a href="/draw/verify">인증서 조회</a><button id="signOut">로그아웃</button></nav></header>
 <main><h1>사업과 회차 관리</h1><div id="me">권한 확인 중</div><p role="status" id="msg"></p>
+<section id="betaDesk" aria-label="베타 추첨" style="background:#edf4ff;border-color:#c6dbff">
+<div class="agencyBar"><h2 style="margin:0 auto 0 0">베타 테스트</h2>
+<a style="background:#214ed6;color:white;font-weight:700;padding:10px 18px;border-radius:10px;text-decoration:none" href="/draw/work">베타 시작</a>
+<a href="/draw/work?affiliation=edit">소속 수정</a></div>
+<p style="margin-bottom:0">재직 확인 요청 없이 기관명과 부서명을 직접 입력합니다. 결과와 소속은 QR로 공개됩니다. 베타 발급 건은 예산 절감 집계에서 제외됩니다.</p>
+</section>
 <section id="agency" aria-labelledby="agencyTitle">
 <div class="agencyBar"><h2 id="agencyTitle">기관 공식 사업 준비</h2>
 <button id="agencyRefresh" type="button" class="soft small">설정 다시 확인</button>
@@ -117,4 +123,4 @@ td details{margin:0;padding:0;border:0}td summary{font-size:14px;margin-bottom:5
 <button type="submit" id="agencyPolicy" class="soft" disabled>공고 정책 검토서 저장</button></div>
 <p id="policyStatus" role="status"></p></form></details>
 </div></main>
-<script src="/draw/rules.js?v=50"></script><script src="/draw/registry-client.js?v=50"></script><script src="/draw/verify-client.js?v=50"></script><script src="/draw/assets/console.js?v=51"></script><script src="/draw/session.js?v=50"></script></html>
+<script src="/draw/rules.js?v=50"></script><script src="/draw/registry-client.js?v=50"></script><script src="/draw/verify-client.js?v=50"></script><script src="/draw/assets/console.js?v=52"></script><script src="/draw/session.js?v=50"></script></html>
