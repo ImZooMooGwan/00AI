@@ -68,12 +68,13 @@ const send=async(cookie,op,b={},expected=200)=>{
 const fixture={round:42,signature:'95a9f9f5b231b7714de1553105d8ffdf3dcda24cfdb1e689319bccf79a9c8ce430a91b811fbfaf763900bc998b5d686a'};
 
 const real=globalThis.fetch;
-globalThis.fetch=async(url,opts)=>{
+const simulatedFetch=async(url,opts)=>{
  if(url===root+'consume')return accountApi(new Request(url,opts),env);
  if(url.startsWith(BASE+'/api/'))return api(new Request(url,opts),signing);
  if(url.endsWith('/rounds/42'))return Response.json(fixture);
  throw Error('unexpected URL');
 };
+globalThis.fetch=simulatedFetch;
 const p={m:0,a:3,b:1,method:'일반 · 본선정 및 예비선정',scope:'online',org:'검수 기관',project:'QA',title:'서명 연동 시험',action:'신규 추첨',round:1,q:[],salt:Draw.hex(Draw.random(16)),groupsPublic:false,rows:Array.from({length:10},(_,i)=>({id:'A'+i,name:'비공개이름'+i,g:'',data:[],x:''}))};
 Draw.applyCodes(p,'number');
 const payload={org:p.org,project:p.project,title:p.title,round:1,action:p.action,seal:(await Draw.seal(p)).before,groups:[[10,4]],disclosure:{method:p.method,groupsPublic:false,summary:false,orderOnly:false},requestId:crypto.randomUUID()};
@@ -161,3 +162,25 @@ assert.deepEqual(DrawRules.transfer(q,[3,7],'특별','일반'),[0,1,5,2,2,2]);as
 assert.throws(()=>DrawRules.transfer(q,[1,7],'특별','일반'));
 console.log('Scoped roles, prior round, atomic claim, signed draw, QR proof, modified rows, revocation, dashboard and rollover passed');
 globalThis.fetch=real;
+
+// Supply a disposable account and local issuer to the browser scenario.
+// No browser traffic is forwarded to a real account or registry.
+export async function syntheticServices(){
+ const cookie=await auth('browser@korea.kr');
+ let nextRound=false;
+ return async function dispatch(url,method,body){
+  globalThis.fetch=simulatedFetch;
+  const date=Date.now;
+  try{
+   if(url.startsWith(BASE+'/api/'))return await api(new Request(url,{headers:{Origin:portal}}),signing);
+   if(!url.startsWith(root+'secure/'))throw Error('Unexpected route');
+   if(url.endsWith('/run')){
+    const at=nextRound?emitted(42)+100:emitted(38)+500;
+    Date.now=()=>at;nextRound=true;
+   }
+   const res=await gate(new Request(url,{method,headers:{Origin:portal,Cookie:cookie,'Content-Type':'application/json'},body:body||undefined}),env);
+   if(!res.ok)console.log('Local response',method,new URL(url).pathname,res.status,await res.clone().text());
+   return res;
+  }finally{Date.now=date;globalThis.fetch=real;}
+ }
+}
