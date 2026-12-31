@@ -6,7 +6,7 @@ let tab=0,rows=[],headers=[],raw=[],red=new Set(),manual=new Map(),extra=[],wb=n
 function toast(s){put('notice',s);show('notice',1);clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>show('notice',0),3500)}
 function dialog(t,h){put('dt',t);html('dc',h);$('dlg').showModal()}
 function full(){(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('브라우저 전체화면 권한을 확인하세요.'))}
-function source(i){tab=i;['num','direct','file'].forEach((id,j)=>{show(id,i===j);$('tabs').children[j].classList.toggle('on',i===j)});manual.clear();restores.clear();$('exclude').value=$('avoid').value='';extra=[];$('extra').value='';$('dedup').selectedIndex=0;qmap.clear();loadRaw()}
+function source(i){tab=i;['num','direct','file'].forEach((id,j)=>{show(id,i===j);$('tabs').children[j].classList.toggle('on',i===j);$('tabs').children[j].setAttribute('aria-pressed',String(i===j))});manual.clear();restores.clear();$('exclude').value=$('avoid').value='';extra=[];$('extra').value='';$('dedup').selectedIndex=0;qmap.clear();loadRaw()}
 ;[...$('tabs').children].forEach((b,i)=>b.onclick=()=>source(i))
 function parseSheet(ws){
  check(ws&&ws['!ref'],'빈 시트입니다.');let {e}=u.decode_range(ws['!ref']);check(e.r<100020&&e.c<500&&(e.r+1)*(e.c+1)<=3000000,'시트가 너무 큽니다. 사용하지 않는 행·열을 삭제하세요.')
@@ -73,7 +73,7 @@ function register(){
  check(a>=0||r[b],(i+s)+'행 명칭이 비어 있습니다.');add(a<0?String(i+1):r[a],r[b],r[c],reason,r)})
  }
  show('dups',dup);put('duplicate','같은 명칭 '+dup+'건 발견');check(rows.length&&rows.length<=100000,'대상을 1~100,000건 등록하세요.')
- put('sample',rows.length.toLocaleString()+'건　'+rows.slice(0,3).map(r=>r.id+' '+r.name).join(' · ')+(rows.length>3?' …':''))
+ put('rosterPreview',rows.length.toLocaleString()+'건　'+rows.slice(0,3).map(r=>r.id+' '+r.name).join(' · ')+(rows.length>3?' …':''))
  let extraSet=new Set(extra),excludes=new Set(extra),byID=new Set(rows.map(r=>r.id)),byNum=new Map(),bad=[]
  rows.forEach(r=>{if(/^\d+$/.test(r.id))byNum.set(+r.id,byNum.has(+r.id)?null:r.id)})
  function resolve(x){if(byID.has(x))return x;let id=!tab&&/^\d+$/.test(x)?v('prefix')+x.padStart(+v('pad'),'0')+v('suffix'):/^\d+$/.test(x)?byNum.get(+x):null
@@ -103,7 +103,7 @@ const rate=(x,y)=>y?(100*x/y).toFixed(2)+'%':'—',ratio=(x,y)=>y?(x/y).toFixed(
 new MutationObserver(()=>put('mirror',$('error').textContent)).observe($('error'),{subtree:true,childList:true,characterData:true})
 function update(keep=false){
  if(wait)return
- plan=null;cur=null;show('issuedCard',0);show('result',0);show('empty',1);put('sample','');put('error','');put('ready','조건 확인');html('dash','');$('draw').disabled=true
+ plan=null;cur=null;show('issuedCard',0);show('result',0);show('empty',1);put('rosterPreview','');put('error','');put('ready','조건 확인 필요');$('ready').dataset.ok='false';html('dash','');$('draw').disabled=true
  let m=idx('method'),orderOnly=m===5,al=(m===1||orderOnly)?idx('allocation'):-1
  show('pickBox',m!==4&&al!==0&&!(m===2&&ck('all')));show('backBox',m<2&&al!==0)
  put('pickLabel',m===3?v('teams'):m===5&&al===1?'그룹당 배정 수량':m===2||m===5?'배정 수량':al===1?'그룹당 본선정':'본선정 수량')
@@ -126,10 +126,26 @@ function update(keep=false){
  if(!keep)html('quotas',body);check(!Number.isNaN(q.reduce((z,x)=>z+x[1]+x[2],0)),'정원을 입력하세요.');a=q.reduce((s,x)=>s+x[1],0);b=q.reduce((s,x)=>s+x[2],0)
  }
  let vals=[rows.length,rows.length-N,N,a,b,Math.max(0,N-a-b)]
- html('dash','<div class="stats">'+['전체 등록','제외','추첨 가능',m===5||m===2?'순번 배정':'본선정','예비선정',m===5||m===2?'미배정':'미선정'].map((x,i)=>'<div><small>'+x+'</small><b class="'+(i===3?'blue':'')+'">'+vals[i].toLocaleString()+'<small> '+E(unit)+'</small></b></div>').join('')+'</div><div class="meter"><i style="background:#2964e8;width:'+rate(a,N)+'"></i><i style="background:#19b5a2;width:'+rate(b,N)+'"></i></div><div class="rate"><span>'+(m===1?'평균 ':'')+(m===5||m===2?'배정':'본선정')+' <b>'+rate(a,N)+'</b></span><span>예비 포함 <b>'+rate(a+b,N)+'</b></span><span>경쟁률 <b>'+ratio(N,a)+'</b></span></div>')
+ const order=m===2||m===5,rateLabel=order?'배정률':m===3?'편성률':'선정률'
+ const labels=['전체 등록','제외','추첨 가능',order?'순번 배정':m===3?'팀 편성':'본선정','예비선정',order?'미배정':'미선정']
+ const share=Math.min(100,a/N*100),reserve=Math.min(100-share,b/N*100)
+ const metric=(label,i)=>'<div'+(i===3?' class="accent"':'')+'><small>'+label+'</small><b'+(vals[i]>=10000?' class="wrap"':'')+'>'+vals[i].toLocaleString()+'<small>'+E(unit)+'</small></b></div>'
+ const ratioText=order||m===3?'배정 인원':'경쟁률'
+ const ratioValue=order||m===3?a.toLocaleString()+E(unit):ratio(N,a)
+ const displayRate=Number((100*a/N).toFixed(2))
+ html('dash','<div class="metrics">'+
+  '<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke-width="9">'+
+  '<circle cx="60" cy="60" r="53" stroke="#ffffff26"/>'+
+  '<circle cx="60" cy="60" r="53" stroke="#6c98ff" pathLength="100" stroke-dasharray="'+(share+reserve)+' 100"/>'+
+  '<circle cx="60" cy="60" r="53" stroke="#9bf3d6" pathLength="100" stroke-dasharray="'+share+' 100"/></svg>'+
+  '<div><strong>'+((a+b>N)?'–':displayRate+'<em>%</em>')+'</strong><small>'+rateLabel+'</small></div></div>'+
+  '<div class="stats">'+labels.map(metric).join('')+'</div></div>'+
+  '<div class="rate"><span>'+ratioText+' <b>'+ratioValue+'</b></span>'+
+  '<span>'+(order||m===3?'배정 제외':'예비 포함')+' <b>'+(order||m===3?vals[5].toLocaleString()+E(unit):rate(a+b,N))+'</b></span>'+
+  '<span>유효 비율 <b>'+rate(N,rows.length)+'</b></span></div>')
  check(!error,error);check(a>0&&a+b<=N,'본선정과 예비의 합계를 1~'+N+' 이내로 설정하세요.')
- plan={m,a,b,q,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title')||'무작위 선정',rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
- syncSummary();put('ready','추첨 준비 완료');$('draw').disabled=false
+ plan={m,a,b,q,unit,dupCount:dup,skipDup:idx('dedup'),sourceDigest:tab===2?wb?.sourceDigest||'':'',method:v('method'),title:v('title'),rows,headers:mapped()?headers:[],columns:mapped()?[0,1,2,3,4].map(i=>idx('col'+i)-1):[],allocation:al<0?'':v('allocation')}
+ syncSummary();put('ready','수량 확인 완료');$('ready').dataset.ok='true';$('draw').disabled=false
  }catch(e){put('error',e.message)}
  fields()
 }
@@ -205,15 +221,10 @@ async function verify(a){
  check(Array.isArray(p.rows)&&p.rows.length<=100000&&r.out.length===p.a+p.b&&new Set(r.out.map(o=>o.i)).size===r.out.length&&r.out.every(o=>Number.isInteger(o.i)&&p.rows[o.i]&&!p.rows[o.i].x),'선정 기록이 올바르지 않습니다.')}
  return true
 }
-$('mode').onchange=()=>{
- let quick=idx('mode')===1;document.body.classList.toggle('quick',quick);show('eventOpt',idx('mode')===2)
- if(quick){$('method').selectedIndex=0;$('back').value=0;$('start').value=1;$('end').value=v('total');$('pad').value=1;['prefix','suffix','avoid','reason'].forEach(id=>$(id).value='');$('prior').checked=false;source(0);special()}else update()
-}
 document.querySelector('main').addEventListener('input',e=>{
  let id=e.target.id
  if(wait||e.target.type==='file')return
  if(['vaultPass','token','query','opToken'].includes(id))return
- if(id==='scope')refreshScope()
  if(['privacy','view','sort','filter'].includes(id)||e.target.className==='column'){page=0;fields();render();return}
  if(['kind','duration','sound','auto','reveal'].includes(id))return
  if(['start','total'].includes(id))$('end').value=+v('start') + +v('total')-1

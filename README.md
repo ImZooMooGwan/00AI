@@ -9,7 +9,7 @@
 | 경로 | 서비스 | 설명 |
 |---|---|---|
 | [`apps/portal`](apps/portal) | 00AI 포털 | `00ai.kr` 서비스 허브, 서비스 목록·도메인 연결, 배포 및 프로젝트 관리 기능을 담당하는 Next.js 앱입니다. 공개 서비스 라우팅, 상태 확인, Drop 배포 도구와 관련 API가 포함됩니다. |
-| [`apps/draw`](apps/draw) | 무작위 선정 시스템 | [추첨·발급](https://00ai.kr/draw/), [승인 관리](https://00ai.kr/draw/admin), [QR 인증서 조회](https://00ai.kr/draw/verify) |
+| [`apps/draw`](apps/draw) | 공공 선정 시스템 00 DRAW | [추첨·발급](https://00ai.kr/draw/), [승인 관리](https://00ai.kr/draw/admin), [QR 인증서 조회](https://00ai.kr/draw/verify) |
 | [`apps/root-router`](apps/root-router) | 루트 도메인 라우터 | 루트 도메인 요청을 포털 및 정적 서비스로 전달하는 Cloudflare Worker입니다. |
 | [`apps/subdomain-router`](apps/subdomain-router) | 서브도메인 라우터 | 서비스별 서브도메인 요청을 목적지로 연결하는 Cloudflare Worker입니다. |
 | [`apps/ats`](apps/ats) | 00AI ATS | 지원자 관리, 채용 단계, 면접 일정, 평가, 내부 메모, 이메일 예약 및 역할 기반 접근통제를 제공하는 채용 관리 서비스입니다. Worker API, D1 마이그레이션, 화면, 제품·보안 문서와 진행 기록을 포함합니다. |

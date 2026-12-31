@@ -1,3 +1,4 @@
+import {identity} from './access.mjs';
 import {BASE,sha,digest,requireOK as ok,clock,signatureService,authorize,planData,finishDraw,issueEntry,signedRecord,roundAt,emitted,QUICK,fetchVerified} from './core.mjs';
 import sample from './example.json' with {type:'json'};
 const json=JSON.stringify, parse=JSON.parse;
@@ -146,26 +147,38 @@ async function recentBeacon(){
 // The public portal calls this registry directly. Never grant credentials or
 // reflect an arbitrary request origin. Tokens are checked separately for each role.
 const PORTAL='https://00ai.kr';
-const allowedOrigin=origin=>origin===BASE||origin===PORTAL;
+// Cross-origin calls are exclusively for the public verification UI.
+function readonly(request){
+ return /^\/api\/(?:config|status|drand-status|(?:record|beacon)\/[a-fA-F0-9]{18})$/.test(new URL(request.url).pathname);
+}
 export async function api(request,env){
  const origin=request.headers.get('Origin');
  if(request.method==='OPTIONS'){
-  if(origin!==PORTAL)return reply({error:'허용되지 않은 출처입니다.'},403);
+  if(origin!==PORTAL||!readonly(request)||request.headers.get('Access-Control-Request-Method')!=='GET')return reply({error:'허용되지 않은 출처입니다.'},403);
   return new Response(null,{status:204,headers:{
    ...headers,'Access-Control-Allow-Origin':PORTAL,'Vary':'Origin',
-   'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-   'Access-Control-Allow-Headers':'Content-Type, X-Draw-Token',
+   'Access-Control-Allow-Methods':'GET, OPTIONS',
+   'Access-Control-Allow-Headers':'Content-Type',
    'Access-Control-Max-Age':'600'
   }});
  }
  const response=await handleApi(request,env);
  response.headers.set('Vary','Origin');
- if(origin===PORTAL)response.headers.set('Access-Control-Allow-Origin',PORTAL);
+ if(origin===PORTAL&&request.method==='GET'&&readonly(request))response.headers.set('Access-Control-Allow-Origin',PORTAL);
  return response;
 }
 async function handleApi(request,env){
  try{
   const {pathname:path}=new URL(request.url);
+  if(request.method!=='GET'||path==='/api/history'){
+   const user=identity(request);
+   ok(user.status!==401,'로그인이 필요합니다. 공직자 메일 계정으로 다시 로그인하세요.',401);
+   ok(user.status===200,'@korea.kr 계정으로 로그인하세요.',403);
+   const origin=request.headers.get('Origin');
+   ok(request.method==='GET'?!origin||origin===BASE:origin===BASE,'로그인한 업무 화면에서 요청하세요.',403);
+   const site=request.headers.get('Sec-Fetch-Site');
+   ok(!site||site==='same-origin','같은 업무 화면에서 요청하세요.',403);
+  }
   const keys=await signatureService(env);
   const cfg={...keys.cfg,exampleCode:sample.record.code,exampleKey:sample.keyId,keys:{...keys.cfg.keys,[sample.keyId]:sample.publicKey}};
   const {all,load,record,change}=store(env.DB,keys);
@@ -196,7 +209,6 @@ async function handleApi(request,env){
   }
   const match=/^\/api\/(plan|approve|revoke|run|issue)$/.exec(path);
   ok(match&&request.method==='POST','요청 경로를 확인하세요.',405);
-  ok(allowedOrigin(request.headers.get('Origin')),'배포된 사이트에서 요청하세요.',403);
   const actor=await authorize(request,env,['approve','revoke'].includes(match[1])?'approver':'operator');
   ok(request.headers.get('Content-Type')?.startsWith('application/json'),'JSON 형식으로 입력하세요.',415);
   const limit=match[1]==='issue'?17*1024*1024:65536;

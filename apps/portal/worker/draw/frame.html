@@ -1,29 +1,59 @@
 <!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src __CONNECT__; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
-<meta name="theme-color" content="#102342"><meta name="referrer" content="no-referrer"><title>무작위 선정 시스템 · 추첨과 결과 발급</title><style>__CSS__</style></head><body>
-<header><nav aria-label="주요 메뉴"><div class="row brand"><svg width="38" height="38" viewBox="0 0 40 40" fill="none"><rect width="40" height="40" rx="11" fill="#316bf4"/><path d="M8 12h4c7 0 8 16 15 16h4m-5-5 5 5-5 5M8 28h4c7 0 8-16 15-16h4m-5-5 5 5-5 5" stroke="white" stroke-width="2.7" stroke-linejoin="round"/></svg><div><b>무작위 선정 시스템</b><small>DRAW  /  2.0</small></div></div><div class="navLinks" id="serviceLinks" hidden>
-<a class="verifyLink" href="/draw/verify" target="_blank" rel="noopener"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5 12 2 20 5 V11 Q20 18 12 22 Q4 18 4 11Z"/><path d="m8.5 11.5 2.4 2.5 4.9-5"/></svg>인증서 조회</a><a href="/draw/admin" target="_blank" rel="noopener">승인 관리</a>
-</div><div class="row navTools"><select id="mode" aria-label="화면 모드"><option>업무용</option><option>간편 추첨</option><option>행사·발표용</option></select><button onclick="vault()">이력 복구</button><button onclick="help()">사용 방법</button><details id="toolsMenu"><summary>더보기</summary><div onclick="this.parentElement.open=false"><button onclick="full()">전체화면</button><button onclick="document.body.classList.toggle('dark');this.textContent=document.body.classList.contains('dark')?'라이트':'다크 모드'">다크 모드</button><button onclick="if(confirm('저장하지 않은 모든 기록과 설정을 지울까요?'))location.reload()">초기화</button></div></details></div></nav></header>
-<main><div class="spread title"><div><label for="title" class="eyebrow">추첨 제목</label><input id="title" aria-label="추첨 제목" placeholder="새 추첨 제목을 입력하세요" maxlength="100"></div>
-<div class="row"><button id="sampleBtn" onclick="demo()">950명 모의 추첨 예시</button>
-<select aria-label="발급 구분" id="scope"><option value="test">모의 추첨</option><option value="offline">오프라인 확인서</option><option value="online">온라인 인증서</option></select></div></div>
-<div id="topStatus" class="spread"><span id="scopeNote"></span><button onclick="verifyDesk()">발급 ZIP 검증</button></div>
-<section id="online" hidden class="panel" aria-labelledby="serverStatus">
-<div class="onlineSetup">
-<div><h2 id="serverStatus">발급 서버 연결 중</h2>
-<p>조건을 등록하면 승인자가 <a href="/draw/admin" target="_blank" rel="noopener">승인 관리</a>에서 검토합니다. 승인 후 이 화면에서 추첨하면 QR 코드가 담긴 인증서를 받습니다. <a href="/draw/sample.pdf" class="samplePDF" target="_blank" rel="noopener">견본 PDF</a> · <a href="/draw/verify/149362ED7B23FC6F1A?number=RS-20261230-C9C42149D871-V1" target="_blank" rel="noopener">견본 결과 확인</a></p></div>
-<label for="token">실행자 토큰<input id="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="256" placeholder="발급 담당자 전용"></label>
-</div><div id="onlineMsg" role="status" aria-live="polite"></div></section>
-<div class="layout"><aside>
-<section class="panel"><h2><span class="step">01</span>추첨 대상 등록</h2>
-<div class="tabs" id="tabs"><button class="on">번호 생성</button><button>직접 입력</button><button>파일 업로드</button></div>
-<div id="num"><label>전체 수량<input id="total" type="number" value="100" min="1"></label><div class="grid advanced"><label>시작 번호<input id="start" type="number" value="1"></label><label>종료 번호<input id="end" type="number" value="100"></label></div>
+<meta name="theme-color" content="#102344"><meta name="referrer" content="no-referrer">
+<title>추첨 업무 · 공공 선정 시스템 00 DRAW</title>
+<style>__CSS__</style></head><body>
+<header>
+<nav aria-label="주요 메뉴">
+  <div class="brand">
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#2855ee"/><g fill="white"><circle cx="13.5" cy="13.5" r="4"/><circle cx="26.5" cy="13.5" r="4"/><circle cx="13.5" cy="26.5" r="4"/></g><circle cx="26.5" cy="26.5" r="6.2" fill="#9bf3d6"/><path d="m23.7 26.4 1.9 1.9 3.7-4" stroke="#102344" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b>공공 선정 시스템</b> <small>00 DRAW</small></div>
+  </div>
+  <div class="navLinks" id="serviceLinks">
+    <a href="#desk" aria-current="page">추첨 업무</a>
+    <a href="/draw/admin" target="_blank" rel="noopener">승인 관리</a>
+    <a href="/draw/verify" target="_blank" rel="noopener">인증서 조회</a>
+  </div>
+  <div class="row account">
+    <span id="sessionUser"></span>
+    <button id="signOut"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m5-12 4 4-4 4m4-4H9"/></svg>로그아웃</button>
+  </div>
+</nav>
+</header>
+<main id="desk">
+<div class="spread title">
+  <h1>추첨 준비</h1>
+  <div class="row navTools">
+    <button onclick="vault()"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 1.1 5M3 5v6h6m3-4v5l3 2"/></svg>이력 복구</button>
+    <button onclick="verifyDesk()"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5Zm-3.5 9.5 2.5 2.5 4.7-5"/></svg>발급 ZIP 검증</button>
+    <button onclick="help()"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .6-1.5 1-1.5 2m0 3v.1"/></svg>사용 방법</button>
+    <details id="toolsMenu">
+      <summary aria-label="화면 설정" title="화면 설정"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path stroke-width="4" d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary>
+      <div onclick="this.parentElement.open=false">
+        <button onclick="full()">전체화면</button>
+        <button onclick="document.body.classList.toggle('dark');this.textContent=document.body.classList.contains('dark')?'라이트 모드':'다크 모드'">다크 모드</button>
+        <button onclick="if(confirm('저장하지 않은 모든 기록과 설정을 지울까요?'))location.reload()">초기화</button>
+      </div>
+    </details>
+  </div>
+</div>
+<div class="layout">
+<aside aria-label="추첨 대상 및 조건">
+<section class="panel">
+  <h2><span class="step">01</span>추첨 대상 등록</h2>
+  <label for="title">추첨 제목<input id="title" placeholder="추첨할 사업이나 행사의 이름" maxlength="100" required></label>
+  <div class="tabs" id="tabs" role="group" aria-label="명단 입력 방식">
+    <button class="on"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M10 4 7 20M17 4l-3 16"/></svg>번호 생성</button>
+    <button><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l5-1L21 7l-4-4L5 15Z"/></svg>직접 입력</button>
+    <button><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>파일 업로드</button>
+  </div>
+<div id="num"><div class="numbers"><label>전체 수량<input id="total" type="number" value="100" min="1"></label><label>시작 번호<input id="start" type="number" value="1"></label><label>종료 번호<input id="end" type="number" value="100"></label></div>
 <details><summary>번호 형식 설정</summary><div class="grid"><label>최소 자릿수<input id="pad" type="number" value="1"></label><label>접두어<input id="prefix" placeholder="A-"></label><label>접미어<input id="suffix" placeholder="번"></label></div></details></div>
 <div id="direct" hidden><label>명단 입력<textarea rows="5" id="names" placeholder="한 줄에 하나씩 입력하거나 엑셀에서 붙여넣으세요."></textarea></label><select id="paste"><option>줄바꿈·쉼표·탭으로 구분</option><option>엑셀 열 붙여넣기 (첫 줄은 제목)</option></select><p class="hint">그룹별 선정은 두 번째 방식으로 번호, 이름, 그룹 열을 붙여넣으세요.</p></div>
 <div id="file" hidden><div id="drop">여기에 파일을 끌어다 놓으세요<label>XLSX · XLS · CSV<input type="file" id="upload" accept=".xlsx,.xls,.csv"></label></div><div class="bar"><button onclick="template()">입력양식 다운로드</button><button onclick="clearFile()">파일 제거</button></div><label>시트<select id="sheet"></select></label></div>
 <div id="mapping" hidden><div class="grid"><label>제목 행 (없으면 0)<input id="head" type="number" value="1"></label><label>데이터 시작 행<input id="first" type="number" value="2"></label></div><div class="grid" id="cols"></div><small>빨간색은 XLSX 셀에 직접 지정한 진한 빨강 RGB 채우기만 감지합니다. 조건부 서식은 제외됩니다.</small></div>
 <div id="dups" hidden><label id="duplicate"></label><select id="dedup"><option>동일 명칭 모두 유지</option><option>같은 명칭은 첫 항목만 유지</option></select></div>
-<div id="sample" class="hint"></div><div class="bar" id="manage"><button onclick="review()">명단 확인 · 개별 제외</button><button onclick="previewHash()">추첨 전 검증값</button></div>
+<div id="rosterPreview" class="hint"></div><div class="bar" id="manage"><button onclick="review()">명단 확인 · 개별 제외</button><button onclick="previewHash()">조건 미리보기</button></div>
 </section>
 <section class="panel" id="conditions"><h2><span class="step">02</span>추첨 조건 설정</h2>
 <label id="methodBox">선정 방식<select id="method"><option>일반 · 본선정 및 예비선정</option><option>그룹별 선정</option><option>순서 배정</option><option>팀 편성</option><option>등급별 추첨</option><option>그룹별 순번 배정</option></select></label>
@@ -35,31 +65,44 @@
 <label><input type="checkbox" id="prior"> 이전 회차 본선정자 제외 (번호 기준)</label>
 <label>제외 명단 추가 (첫 시트 첫 열에 번호)<input type="file" id="extra" accept=".xlsx,.xls,.csv"></label><button onclick="extra=[];$('extra').value='';update()">제외 파일 해제</button>
 <div class="grid"><label>단위<select id="unit"><option>명</option><option>개</option><option>건</option><option>팀</option><option>개사</option><option>개 기관</option><option>직접 입력</option></select></label><label>직접 입력<input id="custom" maxlength="10"></label></div></details>
-<div id="eventOpt" hidden><div class="grid"><label>롤링 시간<select id="duration"><option value="0">즉시</option><option value="1" selected>1초</option><option value="3">3초</option><option value="5">5초</option><option value="10">10초</option></select></label><label>공개 방식<select id="reveal"><option>한 명씩</option><option>등급별</option><option>한 번에</option></select></label></div><div class="row"><label><input type="checkbox" id="auto"> 자동 공개</label><label><input type="checkbox" id="sound"> 효과음</label></div><button onclick="previewHash()">추첨 조건 확인</button></div><div id="error" class="err" role="alert"></div></section></aside>
-<article><section class="panel">
-<div class="spread"><h2>추첨 현황</h2><span class="tag" id="ready"></span></div>
-<div id="dash"></div><div id="mirror" class="err"></div>
-<div class="line"></div><div class="spread"><h2><span class="step">03</span>결과 발급 설정</h2><small>PDF · XLSX</small></div>
-<div class="issuers"><label>주최 기관<input id="org" placeholder="기관명" maxlength="64"></label><label>사업 · 공고 ID<input id="project" placeholder="예) YOUTH-01" maxlength="60"></label><label>회차<input type="number" id="round" min="1" value="1"></label></div>
+<details id="eventOpt"><summary>결과 발표 설정</summary><div class="grid"><label>롤링 시간<select id="duration"><option value="0">즉시</option><option value="1" selected>1초</option><option value="3">3초</option><option value="5">5초</option><option value="10">10초</option></select></label><label>공개 방식<select id="reveal"><option>한 명씩</option><option>등급별</option><option>한 번에</option></select></label></div><div class="row"><label><input type="checkbox" id="auto"> 자동 공개</label><label><input type="checkbox" id="sound"> 효과음</label></div></details><div id="error" class="err" role="alert"></div></section></aside>
+<article>
+<section class="summaryPanel" aria-label="실시간 추첨 현황">
+  <div class="spread"><h2>추첨 현황</h2><span id="ready" role="status"></span></div>
+  <div id="dash"></div><div id="mirror" class="err"></div>
+</section>
+<section class="panel issuePanel">
+  <div id="params">
+    <div class="spread"><h2><span class="step">03</span>인증서 발급 설정</h2><small>PDF · XLSX</small></div>
+<div class="issuers"><label>주최 기관<input id="org" required placeholder="기관명" maxlength="64"></label><label>사업 · 공고 ID<input id="project" required placeholder="예) YOUTH-01" maxlength="60"></label><label>회차<input type="number" id="round" min="1" value="1"></label></div>
 <div class="grid"><label>공개 명단<select id="numberPolicy"><option value="auto">공개번호 자동 선택</option><option value="column">공개번호 열 사용</option><option value="generated">공개번호 무작위 생성</option><option value="summary">명단 비공개 · 요약만</option></select></label>
 <label>모집유형·등급 표시<span class="choice"><input type="checkbox" id="publishGroups"> 실제 명칭 공개 승인</span></label></div>
-<p class="hint" id="policyNote"></p><p class="hint disclosure" id="disclosure" hidden>QR 코드나 확인코드가 있으면 누구나 공개 결과를 볼 수 있습니다. 제목, 기관명, 사업 ID와 공개 항목에 이름이나 연락처를 넣지 마세요.</p>
+<p class="hint" id="policyNote"></p><p class="hint disclosure" id="disclosure" hidden>QR 코드로 누구나 결과를 조회할 수 있습니다. 공개 항목에는 이름과 연락처를 넣지 마세요.</p>
 <details id="privateFields"><summary>내부 기록 · 담당자와 입회자</summary>
 <div class="grid"><label>추첨 목적<input id="internal0" maxlength="72"></label><label>추첨 장소<input id="internal1" maxlength="72"></label><label>담당자<input id="internal2" maxlength="72"></label><label>입회자<input id="internal3" maxlength="72"></label><label>확인자<input id="internal4" maxlength="72"></label><label>내부 의견<input id="internal5" maxlength="72"></label></div></details>
-<label>복구 암호 <small>실제 추첨은 10자 이상 필수</small><input id="vaultPass" type="password" autocomplete="new-password" placeholder="모의 추첨은 생략 가능"></label>
-<div id="workflow" role="status" aria-live="polite"></div>
-<button id="draw" class="primary" onclick="previewHash()">추첨 조건 확인</button>
+  </div>
+  <section id="online" aria-label="실행자 확인">
+    <div class="credentials">
+      <label for="token">실행자 토큰<input id="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="256" placeholder="담당자에게 발급된 토큰" required></label>
+      <label for="vaultPass">복구 암호<input id="vaultPass" type="password" minlength="10" autocomplete="new-password" placeholder="10자 이상 직접 설정" required></label>
+    </div>
+    <div id="onlineMsg" role="status" aria-live="polite"></div>
+    <div id="workflow" role="status" aria-live="polite"></div>
+    <button id="draw" class="primary" onclick="previewHash()" disabled>추첨 조건 확인 및 승인 요청</button>
+    <p class="hint approvalNote">승인자가 조건을 확인한 후 이 화면에서 추첨을 실행합니다.</p>
+  </section>
 </section>
+</article></div>
 <section id="issuedCard" class="panel" hidden></section>
-<section class="panel"><div class="spread"><h2 style="margin:0"><span class="step">04</span>내부 결과 조회</h2><select id="privacy" aria-label="표시 범위"><option>일부 마스킹</option><option>번호만 표시</option><option>번호·명칭 전체</option><option>사용자 지정 열</option></select></div><div id="fields"></div><div id="empty"><svg width="112" height="76" viewBox="0 0 112 76"><g stroke="#8eaef3" stroke-width="2" fill="#eff5ff"><rect x="14" y="15" width="43" height="53" rx="8" transform="rotate(-16 35 41)"/><rect x="56" y="15" width="43" height="53" rx="8" transform="rotate(16 77 41)"/></g><rect x="33" y="5" width="46" height="61" rx="9" fill="#2864e8"/><path d="M45 34l8 8 15-16" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span><b>추첨 후 결과와 발급 파일이 표시됩니다</b><br><small>대상과 조건을 확인하고 추첨을 실행하세요.</small></span></div><div id="result" hidden><div id="meta"></div><div class="bar"><select id="view"><option>표</option><option>카드</option><option>번호 목록</option></select><select id="sort"><option>추첨 순서</option><option>번호순</option><option>가나다순</option><option>그룹별</option></select><select id="filter"><option>선정 전체</option><option>본선정</option><option>예비선정</option><option>미선정</option><option>제외</option></select></div><div id="list"></div>
-<div class="row"><button onclick="copyPublic(true)">공개번호 복사</button><button onclick="copyPublic(false)">공개 명단 복사</button><button onclick="savePNG()">공개 결과 PNG</button><button onclick="again()">재추첨 · 충원</button></div>
+<section class="panel"><div class="spread"><h2 style="margin:0"><span class="step">04</span>내부 결과 조회</h2><select id="privacy" aria-label="표시 범위"><option>일부 마스킹</option><option>번호만 표시</option><option>번호·명칭 전체</option><option>사용자 지정 열</option></select></div><div id="fields"></div><div id="empty"><svg width="112" height="76" viewBox="0 0 112 76"><g stroke="#8eaef3" stroke-width="2" fill="#eff5ff"><rect x="14" y="15" width="43" height="53" rx="8" transform="rotate(-16 35 41)"/><rect x="56" y="15" width="43" height="53" rx="8" transform="rotate(16 77 41)"/></g><rect x="33" y="5" width="46" height="61" rx="9" fill="#2864e8"/><path d="M45 34l8 8 15-16" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg><span><b>아직 추첨 결과가 없습니다</b><br><small>추첨을 마치면 선정 결과와 발급 파일을 확인할 수 있습니다.</small></span></div><div id="result" hidden><div id="meta"></div><div class="bar"><select id="view"><option>표</option><option>카드</option><option>번호 목록</option></select><select id="sort"><option>추첨 순서</option><option>번호순</option><option>가나다순</option><option>그룹별</option></select><select id="filter"><option>선정 전체</option><option>본선정</option><option>예비선정</option><option>미선정</option><option>제외</option></select></div><div id="list"></div>
+<div class="row"><button onclick="copyPublic(true)">공개번호 복사</button><button onclick="copyPublic(false)">공개 명단 복사</button><button onclick="savePNG()">공개 결과 PNG</button><button id="redraw" onclick="again()">재추첨 · 충원</button></div>
 <details><summary>내부용 파일 · 개인정보 포함</summary><div class="bar"><select id="kind"><option>전체 결과 (6개 시트)</option><option>본선정 명단</option><option>예비선정 명단</option><option>선정 표기 사본</option><option>그룹·팀별 명단</option></select><button onclick="book(1)">내부용 엑셀 저장</button><button onclick="filtered()">조회 내역 저장</button></div><div class="hint">내부용에는 원본 개인정보가 포함됩니다. 사본은 선택한 명단의 값만 저장하며 서식·수식·다른 시트는 보존하지 않습니다.</div></details></div></section>
 <section class="panel"><div class="spread"><h2><span class="step">05</span>추첨 이력 <small id="count">0회</small></h2>
 <div class="row"><button onclick="saveLog()">암호화 백업</button><button onclick="vault()">복구 · 불러오기</button></div></div>
 <input id="query" aria-label="이력 찾기" placeholder="사업, 발급번호, 회차, 일시로 찾기" oninput="historyList()">
 <div id="history" class="hint">추첨 후 이곳에서 원본 파일을 다시 받을 수 있습니다.</div>
 <small>창을 닫기 전에 암호화 백업을 별도 보관하세요. 암호는 복구할 수 없습니다.</small></section>
-</article></div><footer>무작위 선정 시스템　 /　 Web Crypto · Fisher–Yates　 /　 원본 명단은 이 기기에서만 처리합니다.</footer></main>
+<footer class="spread"><span>공공 선정 시스템 00 DRAW</span><span>원본 명단은 이 기기에서만 처리합니다.</span><span id="serverStatus" role="status">발급 서버 연결 중</span></footer></main>
 <dialog id="dlg"><div class="spread"><h2 id="dt"></h2><button class="close" onclick="$('dlg').close()">닫기 ×</button></div><div id="dc"></div></dialog>
 <div id="stage" hidden></div><div id="notice" role="status" hidden></div>
 <script type="text/plain" id="license">__LICENSE__</script>__SCRIPTS__</body></html>

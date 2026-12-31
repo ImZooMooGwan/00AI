@@ -105,7 +105,7 @@
     return join(chunks);
   }
   const A4H=841.89, L=39, R=556.28, W=R-L, BOTTOM=772;
-  const navy='0.055 0.157 0.275', text='0.092 0.208 0.31', blue='0.09 0.314 0.736',
+  const navy='0.063 0.137 0.267', text='0.092 0.208 0.31', blue='0.157 0.333 0.933',
         teal='0.01 0.393 0.358', gray='0.255 0.353 0.447', line='0.78 0.831 0.883',
         pale='0.927 0.953 0.982', whitesmoke='0.96 0.972 0.985', white='1 1 1';
   const decimal = x => String(Math.round(x*1000)/1000);
@@ -161,15 +161,15 @@
       pg.push(c+' rg '+[x,A4H-top-h,w,h].map(decimal).join(' ')+' re f');
     }
     function rule(top,c=line,h=.6){rect(L,top,W,h,c);}
-    const mock=!!d.mock, online=!!d.online;
-    const heading=online&&!mock?'추첨 결과 인증서':'추첨 결과 확인서';
-    const badge=mock?(online?'온라인 모의 발급':'모의 추첨'):(online?'온라인 발급':'오프라인 자체 확인');
-    const mark=mock?'모의 추첨 · 실제 선발 효력 없음':(online?'온라인 발급 · 등록 내역 확인용':'오프라인 · 자체 확인용');
+    if (!d.online || d.mock || !d.url || !d.qr?.length) throw Error('QR 확인코드가 있는 온라인 발급 기록이 필요합니다.');
+    const heading='추첨 결과 인증서';
+    const badge='온라인 발급';
+    const mark='온라인 발급 · 등록 내역 확인용';
     const orderOnly=!!d.orderOnly, counts=d.counts, groups=d.groups||[], heads=d.heads||[], rows=d.rows||[];
     function page() {
       pg=[]; pages.push(pg);
-      [5,10,15].forEach((n,i)=>rect(L+i*5,35-n,3.2,n,i===2?teal:blue));
-      tx(L+21,34, '무작위 선정 시스템',10,navy,true);
+      for(let i=0;i<4;i++)rect(L+(i%2)*8,21+Math.floor(i/2)*8,6,6,i===3?teal:blue);
+      tx(L+21,34, '공공 선정 시스템 00 DRAW',10,navy,true);
       tx(R,34,mark,9.3,teal,true,1);
       rule(46,navy,1.2);
       y=67;
@@ -225,7 +225,7 @@
       sx+=sw;
     });
     y+=71;
-    section('01','추첨 개요',badge+'  /  '+(online?'추첨 시각은 서버 기준':'추첨 시각은 기기 기준'));
+    section('01','추첨 개요',badge+'  /  추첨 시각은 서버 기준');
     const description=[
       ['주최 기관',d.org,'회차', '제'+d.round+'회 · '+(d.action||'신규 추첨')],
       ['추첨 일시',d.time,'최초 발급',d.firstIssued||d.issued],
@@ -233,7 +233,7 @@
       ['처리 규칙',d.algorithm,'버전','선정 시스템 2.0 · 문서 '+(d.version||1)]
     ];
     if(d.version>1)description.push(['정정 발급',d.issued,'이전 문서',d.previous||'기록 확인'])
-    if(online)description.push(['확인코드',d.code,'난수 정보',d.beacon||'개발용 모의 발급']);
+    description.push(['확인코드',d.code,'난수 정보',d.beacon||'등록 기록 참조']);
     for(const [a,b,c,e] of description){
       const aa=split(b,201,9.1), bb=split(e,173,9.1);
       const h=23+(Math.max(aa.length,bb.length)-1)*12.5;
@@ -245,23 +245,20 @@
       y+=h; rule(y);
     }
     y+=17;
-    const hasQR=online && d.url && d.qr?.length;
-    const scope=online?'무작위 선정 시스템의 전자서명은 이 서비스의 발급 기록을 확인합니다. 인쇄 내용은 조회 결과와 비교하고, 전자 파일은 조회 화면에서 원본과 대조하세요.':
-      '실행 시각은 기기 기준입니다. 별도 추첨 여부와 신청 자격은 이 문서의 확인 범위에 포함되지 않습니다.';
-    const notice=mock?'모의 추첨 결과입니다. 선발이나 자격 증빙에 사용할 수 없습니다.':scope;
+    const notice='공공 선정 시스템 00 DRAW의 전자서명으로 이 서비스의 발급 기록을 확인합니다. 인쇄 내용은 조회 결과와 비교하고, 전자 파일은 조회 화면에서 원본과 대조하세요.';
     const notes=[notice];
     if (d.note) notes.push(d.note);
     if (!rows.length&&!d.note?.includes('요약')) notes.push('요약본입니다. 공개 명단을 수록하지 않았습니다.');
-    if (online&&d.url)notes.push(d.url);
-    const lineWidth=W-(hasQR?128:29);
-    const lines=notes.flatMap(s=>online&&s===d.url&&width(s,7.6)<=lineWidth ? [s] : split(s,lineWidth,8.7));
-    const noteHeight=Math.max(hasQR?108:48,36+lines.length*13);
+    notes.push(d.url);
+    const lineWidth=W-128;
+    const lines=notes.flatMap(s=>s===d.url&&width(s,7.6)<=lineWidth ? [s] : split(s,lineWidth,8.7));
+    const noteHeight=Math.max(108,36+lines.length*13);
     room(noteHeight);
     rect(L,y,W,noteHeight,'0.936 0.967 0.961');
     rect(L,y,2.4,noteHeight,teal);
-    tx(L+13,y+17,online?'QR 코드로 추첨 결과와 발급 상태 확인':'확인 범위',9.5,teal,true);
+    tx(L+13,y+17,'QR 코드로 추첨 결과와 발급 상태 확인',9.5,teal,true);
     lines.forEach((s,i)=>fitted(L+13,y+34+i*13,s,8.7,lineWidth,text));
-    if(hasQR)qrBox(d.qr,R-101,y+(noteHeight-94)/2,94);
+    qrBox(d.qr,R-101,y+(noteHeight-94)/2,94);
     y+=noteHeight+16;
     let counter=2;
     function sec(title,tip){section(String(counter++).padStart(2,'0'),title,tip);}

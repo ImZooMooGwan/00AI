@@ -13,7 +13,7 @@ function worksheet(w,title,data,widths){
 function excel(d){
  const w=XLSX.utils.book_new()
  const [all,ex,valid,a,b,rest]=d.counts
- const meta=[['항목','내용'],['문서 구분',d.mock?'모의 추첨 · 실제 선발 효력 없음':d.online?'추첨 결과 인증서':'추첨 결과 확인서'],['발급번호',d.number],['주최 기관',d.org],['추첨명',d.title],['추첨 ID',d.drawId],['회차',d.round],['추첨 시각',d.time],['최초 발급 시각',d.firstIssued||d.issued],['문서 발급 시각',d.issued],['이전 문서',d.previous||''],['시각 기준',d.online?'발급 서버 (추첨) · 기기 (문서 작성)':'기기 시각'],['방법',d.method],['처리',d.action],['엔진',d.algorithm],['전체',all],['제외',ex],['유효',valid],[d.orderOnly?'배정':'본선정',a],['예비',b],['미배정',rest],['명단 봉인',d.hashes[0]],['설정 봉인',d.hashes[1]],['결과 검증값',d.hashes[2]],['비고',d.note]]
+ const meta=[['항목','내용'],['서비스','공공 선정 시스템 00 DRAW'],['문서 구분','추첨 결과 인증서'],['발급번호',d.number],['주최 기관',d.org],['추첨명',d.title],['추첨 ID',d.drawId],['회차',d.round],['추첨 시각',d.time],['최초 발급 시각',d.firstIssued||d.issued],['문서 발급 시각',d.issued],['이전 문서',d.previous||''],['시각 기준',d.online?'발급 서버 (추첨) · 기기 (문서 작성)':'기기 시각'],['방법',d.method],['처리',d.action],['엔진',d.algorithm],['전체',all],['제외',ex],['유효',valid],[d.orderOnly?'배정':'본선정',a],['예비',b],['미배정',rest],['명단 봉인',d.hashes[0]],['설정 봉인',d.hashes[1]],['결과 검증값',d.hashes[2]],['비고',d.note]]
  if(d.online)meta.push(['확인코드',d.code],['발급 내역',d.url],['난수 출처',d.beacon])
  worksheet(w,'발급 정보',meta,[22,90])
  worksheet(w,'공개 결과',[d.heads,...d.rows],d.heads.map(()=>29))
@@ -35,12 +35,13 @@ function bundle(issue){
  return fflate.zipSync(data,{level:0})
 }
 async function issue(rec,slot,sign){
+ must(rec.pre.scope==='online'&&rec.server&&!rec.pre.mock&&!rec.server.mock,'승인된 온라인 추첨만 발급할 수 있습니다.')
  const d=Draw.publicData(rec,slot)
  const xlsx=excel(d)
  d.hashes[3]=await sha(xlsx)
  const pdf=await makePDF(d)
  must(pdf?.length>500,'PDF 파일을 만들지 못했습니다.')
- const prefix=(d.mock?'모의_':'')+slot.number
+ const prefix=slot.number
  const manifest={number:slot.number,issued:slot.issued,pdf:await sha(pdf),xlsx:d.hashes[3],pdfBytes:pdf.length,xlsxBytes:xlsx.length,pdfName:prefix+'.pdf',xlsxName:prefix+'.xlsx'}
  let proof=null,final=manifest
  if(rec.server){

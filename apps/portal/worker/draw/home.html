@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f7fc">
+<meta name="referrer" content="no-referrer">
+<title>공공 선정 시스템 00 DRAW</title>
+<link rel="icon" href="/draw/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102344;--blue:#2855ee;--text:#485c79;--line:#dce5f2}
+body{margin:0;min-height:100svh;font:16px/1.62 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.026em;color:var(--ink);background:#f4f7fc;word-break:keep-all}
+h1,h2,p{margin:0}a{color:inherit;text-decoration:none}
+header{background:#fff;border-bottom:1px solid var(--line);position:relative;z-index:1}
+.wrap{width:min(1160px,89%);margin:auto}
+nav,nav a,.brand,.links,.actions,.cta,.lookup,.lookup form,.seal,footer{display:flex;align-items:center}
+nav{height:80px;justify-content:space-between}.brand{font-size:19px;font-weight:780;letter-spacing:-.06em;gap:11px}
+.brand img{width:40px;height:40px}.brand small{font:800 15px/1 Arial,sans-serif;letter-spacing:-.045em;color:var(--blue);margin-left:2px}
+.links{gap:30px;color:var(--text);font-weight:650;font-size:15px}
+nav a:hover,footer a:hover,.plain:hover{color:var(--blue);text-decoration:underline;text-underline-offset:5px}
+.links a:last-child{border:1px solid var(--line);padding:8px 17px;border-radius:12px;color:var(--ink)}
+main{overflow:hidden;background:radial-gradient(ellipse at 74% 36%,#dce8ff 0,transparent 47%),linear-gradient(180deg,#f8fbff,#f4f7fc)}
+.hero{position:relative;display:grid;grid-template-columns:48% 52%;align-items:center;min-height:clamp(470px,62vh,665px);padding:42px 0}
+.copy{z-index:1;position:relative}
+h1{font-weight:750;letter-spacing:-.052em;line-height:1.22;font-size:clamp(23px,2.25vw,31px)}
+h1 span{display:block;color:var(--blue);margin:10px 0 23px;font:900 clamp(70px,8.15vw,112px)/.98 Arial,"Helvetica Neue",system-ui,sans-serif;letter-spacing:-.078em;white-space:nowrap}
+.lead{font-size:clamp(17px,1.55vw,21px);line-height:1.65;color:#3c506f;font-weight:510;letter-spacing:-.04em}
+.actions{gap:12px;margin:34px 0 15px}
+.cta,button{appearance:none;padding:0 24px;gap:10px;justify-content:center;min-height:56px;font:inherit;font-weight:720;letter-spacing:-.035em;background:var(--blue);color:white;border:1px solid transparent;border-radius:15px;cursor:pointer;transition:background .2s,box-shadow .2s}
+.cta{box-shadow:0 9px 23px #2855ee24}.cta svg,.seal svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cta:hover,button:hover{background:#193ec7;box-shadow:0 7px 18px #2855ee24}
+.cta.sub{color:var(--ink);background:white;box-shadow:none;border-color:#d0dcef}.sub:hover{border-color:var(--blue);color:var(--blue)}
+.helper{color:#506481;font-size:14px;line-height:1.65}.helper b{color:#2445a3;font-weight:720}
+.art{position:relative;align-self:stretch;pointer-events:none}.art>svg{display:block;width:112%;position:absolute;top:50%;left:-6%;transform:translateY(-50%);overflow:visible}
+.orbit{animation:lift 7s ease-in-out infinite;transform-origin:center}.sat{animation:lift 6s -3.4s ease-in-out infinite}
+@keyframes lift{0%,100%{transform:translateY(-4px)}50%{transform:translateY(6px)}}
+.lookup{position:relative;gap:20px;padding:32px 36px;border:1px solid #dce6f5;border-radius:25px;background:white;box-shadow:0 12px 36px #102e6f0a}
+.seal{flex:none;justify-content:center;width:60px;height:60px;background:#edf2ff;border-radius:18px;color:var(--blue)}.seal svg{width:32px;height:32px}
+h2{font-size:21px;line-height:1.35;letter-spacing:-.05em}.lookup p{font-size:15px;margin-top:5px;color:var(--text)}
+.lookup form{margin-left:auto;gap:10px;flex:1;max-width:465px}
+input{font:inherit;border:1px solid #cdd9e9;background:#f8faff;border-radius:13px;color:var(--ink);font-weight:600;padding:14px 18px;min-width:0;flex:1;width:100%;letter-spacing:.022em;height:54px}
+input::placeholder{color:#64748d;font-weight:450;letter-spacing:-.03em}
+button{flex:none;min-height:54px;border-radius:13px;background:#102344}
+:focus-visible{outline:3px solid #5781ff;outline-offset:4px}
+footer.wrap{padding:30px 0;color:#576980;font-size:14px;justify-content:space-between;gap:18px}
+footer strong{color:#344a68;font:750 15px Arial,sans-serif;letter-spacing:-.04em}
+footer details{max-width:680px}summary{cursor:pointer;font-weight:600;text-align:right}details p{margin:12px 0;line-height:1.75}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:1000px){.lookup{padding:25px;gap:15px}.lookup form{max-width:40%}.lookup p{max-width:265px}.hero{min-height:470px}.cta{padding:0 17px}.copy{width:110%}.brand small{display:none}.links{gap:19px}}
+@media(max-width:780px){.wrap{width:91%}nav{height:70px}.brand{font-size:17px;gap:7px}.brand img{width:34px;height:34px}.links{font-size:14px;gap:12px}.links a:last-child{display:none}.hero{display:flex;flex-direction:column;padding:38px 0 25px;min-height:auto}.copy{width:100%;text-align:center}h1{font-size:21px}h1 span{margin:8px 0 0;font-size:clamp(54px,14.5vw,81px)}.art{display:none}.mobileArt{display:block!important;width:min(320px,78vw);height:clamp(155px,48vw,220px);margin:2px auto 4px;overflow:visible}.lead{font-size:16px}.actions{margin:23px auto 12px;justify-content:center}.cta{min-height:51px;font-size:16px;border-radius:13px;gap:8px;flex:1;padding:0 8px;max-width:200px}.cta svg{width:19px}.helper{max-width:325px;margin:auto}.lookup{display:grid;grid-template-columns:45px 1fr;gap:15px;padding:22px 20px;border-radius:21px}.seal{width:45px;height:45px;border-radius:14px}.seal svg{width:25px}h2{font-size:19px}.lookup p{font-size:14px;max-width:100%;margin-top:3px}.lookup form{width:100%;max-width:none;grid-column:1/-1;gap:8px}input{padding:10px 11px;font-size:16px;height:48px}button{min-height:48px;padding:0 17px}footer.wrap{padding:22px 0;align-items:flex-start}footer strong{white-space:nowrap}}
+@media(max-width:380px){.brand{font-size:16px}.brand img{width:31px;height:31px}.links{gap:10px;font-size:13px}.actions{gap:8px}.cta{font-size:15px}.cta svg{display:none}.lookup{padding:17px 14px}.lead{font-size:15px}}
+</style></head>
+<body>
+<header><nav class="wrap" aria-label="주 메뉴">
+<a href="/draw/" class="brand"><img src="/draw/favicon.svg" alt="">공공 선정 시스템 <small>00 DRAW</small></a>
+<div class="links"><a href="/draw/verify">인증서 조회</a><a href="/draw/admin">승인 관리</a><a href="/">00AI 포털</a></div>
+</nav></header>
+<main>
+<div class="wrap hero">
+<div class="copy">
+<h1>공공 선정 시스템 <span>00 DRAW</span></h1>
+<svg class="mobileArt" viewBox="35 33 550 370" style="display:none" aria-hidden="true"><use href="#lot"/></svg>
+<p class="lead">추첨 조건을 승인받고 선정 결과를 발급하세요.<br>누구나 QR 코드로 인증서를 확인할 수 있습니다.</p>
+<div class="actions">
+<a class="cta" href="/draw/work"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 4v3"/></svg>업무 로그인</a>
+<a class="cta sub" href="/draw/verify"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4"/><rect x="7" y="7" width="3" height="3"/><rect x="14" y="7" width="3" height="3"/><rect x="7" y="14" width="3" height="3"/><path d="M14 14h3v3h-3"/></svg>인증서 조회</a>
+</div>
+<p class="helper"><b>@korea.kr</b> 메일로 등록한 ChatGPT 계정으로 로그인합니다.</p>
+</div>
+<div class="art" aria-hidden="true"><svg viewBox="0 0 620 450"><use href="#lot"/></svg></div>
+</div>
+<section class="wrap lookup" aria-labelledby="checkTitle">
+<div class="seal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z"/><path d="m8.4 11.8 2.5 2.5 4.9-5"/></svg></div>
+<div><h2 id="checkTitle">인증서 진위 확인</h2><p>로그인 없이 발급 상태와 추첨 결과를 조회할 수 있습니다.</p></div>
+<form method="get" action="/draw/lookup">
+<input name="code" aria-label="인증서 확인코드 18자리" placeholder="확인코드 18자리" pattern="[a-fA-F0-9]{18}" required maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false" title="인증서에 표시된 영문 A~F와 숫자 조합 18자리를 입력하세요.">
+<button type="submit">조회</button>
+</form></section>
+</main>
+<footer class="wrap"><a href="/"><strong>00AI</strong> 공공AI</a><details><summary>이용 안내</summary><p>담당자는 공직자 메일 계정으로 로그인한 뒤 실행자 토큰으로 추첨 조건을 등록합니다. 승인자는 승인 관리에서 별도의 승인자 토큰을 사용합니다. 공직자통합메일 비밀번호는 이 사이트에 입력하지 마세요.</p><p>종이 인증서는 QR 조회 화면의 발급번호와 내용을 대조하세요. PDF·엑셀 파일은 조회 화면에서 원본 여부를 검사할 수 있습니다.</p></details></footer>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+<defs>
+<radialGradient id="blue" cx=".3" cy=".18" r=".84"><stop stop-color="#a3caff"/><stop offset=".24" stop-color="#6195ff"/><stop offset=".48" stop-color="#3665fa"/><stop offset=".78" stop-color="#163cdf"/><stop offset=".92" stop-color="#112bbc"/><stop offset="1" stop-color="#4468f4"/></radialGradient>
+<radialGradient id="mint" cx=".29" cy=".17" r=".84"><stop stop-color="#effffb"/><stop offset=".36" stop-color="#9bf3d6"/><stop offset=".73" stop-color="#42d6bf"/><stop offset=".92" stop-color="#13aaa8"/><stop offset="1" stop-color="#83e8dd"/></radialGradient>
+<radialGradient id="white" cx=".31" cy=".24" r=".8"><stop stop-color="white"/><stop offset=".4" stop-color="#fbfdff"/><stop offset=".65" stop-color="#e3ecff"/><stop offset=".89" stop-color="#aabdef"/><stop offset="1" stop-color="#d2e1ff"/></radialGradient>
+<radialGradient id="badge" cx=".28" cy=".19" r=".91"><stop stop-color="white"/><stop offset=".59" stop-color="#f3f8ff"/><stop offset=".86" stop-color="#d9e6ff"/><stop offset="1" stop-color="#b6ccfc"/></radialGradient>
+<linearGradient id="ring" x2=".9" y2=".5"><stop stop-color="white"/><stop offset=".3" stop-color="#adc6ff"/><stop offset=".56" stop-color="white"/><stop offset="1" stop-color="#92b3ff"/></linearGradient>
+<linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".98"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></linearGradient>
+<filter id="blur" x="-60%" y="-200%" width="220%" height="500%"><feGaussianBlur stdDeviation="15"/></filter>
+<filter id="frost" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+<g id="star"><path d="M0-15Q1 -1 14 0Q1 1 0 15Q-1 1-14 0Q-1-1 0-15"/></g>
+<g id="lot">
+<ellipse cx="319" cy="395" rx="156" ry="14" fill="#4165d8" opacity=".21" filter="url(#blur)"/>
+<ellipse cx="334" cy="227" rx="265" ry="116" transform="rotate(-23 334 227)" fill="none" stroke="url(#ring)" stroke-width="2"/>
+<ellipse cx="315" cy="220" rx="284" ry="97" transform="rotate(23 315 220)" fill="none" stroke="#92b0ed" stroke-dasharray="2 8" stroke-linecap="round" stroke-width="1.6"/>
+<circle cx="99" cy="129" r="14" fill="url(#blue)"/>
+<circle cx="500" cy="309" r="10" fill="url(#mint)"/>
+<use href="#star" x="165" y="95" fill="#537dfb"/>
+<use href="#star" x="452" y="192" fill="white"/>
+<use href="#star" x="213" y="366" fill="#658efe"/>
+<use href="#star" x="548" y="228" fill="#7aa2fd"/>
+<g class="sat"><g transform="translate(478 102) rotate(21)">
+<circle r="59" fill="url(#white)"/>
+<ellipse cx="-9" cy="2" rx="36" ry="38" fill="none" stroke="#bccff6" stroke-width="1.6"/>
+<text x="-10" y="15" fill="#2855ee" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="37" letter-spacing="-2">07</text>
+</g></g>
+<g class="orbit">
+<g transform="translate(322 212) rotate(-14)">
+<circle r="139" fill="url(#blue)"/>
+<path d="M-113-62C-100-106-29-154 49-119C0-122-51-75-82-34C-111 3-126-13-113-62Z" fill="url(#shine)" opacity=".57" filter="url(#frost)"/>
+<path d="M132-23C140 23 107 107 60 115C103 89 121 60 132-23" fill="#97b8ff" opacity=".45" filter="url(#frost)"/>
+<ellipse cx="-7" cy="-1" rx="94" ry="95" stroke="#9abfff" stroke-width="1.6" fill="none" opacity=".73"/>
+<ellipse cx="-7" cy="-2" rx="84" ry="85" fill="#1738ca"/>
+<ellipse cx="-7" cy="0" rx="84" ry="84" fill="url(#badge)"/>
+<g fill="none" stroke="#204de0" stroke-width="14"><rect x="-58" y="-33" width="42" height="69" rx="21"/><rect x="2" y="-33" width="42" height="69" rx="21"/></g>
+</g></g>
+<path d="M87 323C114 385 236 369 379 302S607 143 572 108" fill="none" stroke="#d0e2ff" stroke-width="5" opacity=".45"/>
+<path d="M87 323C114 385 236 369 379 302S607 143 572 108" fill="none" stroke="white" stroke-width="2.8"/>
+<g class="sat"><g transform="translate(156 294) rotate(13)">
+<ellipse cx="9" cy="73" rx="60" ry="8" fill="#2458ce" opacity=".22" filter="url(#blur)"/>
+<circle r="69" fill="url(#mint)"/>
+<ellipse cx="7" cy="-6" rx="41" ry="42" fill="url(#badge)"/>
+<path d="m-14-6 14 14 26-30" stroke="#0a8179" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<circle cx="452" cy="264" r="19" fill="url(#blue)"/>
+<circle cx="300" cy="46" r="11" fill="url(#mint)"/>
+<circle cx="90" cy="211" r="6" fill="white"/>
+<circle cx="408" cy="379" r="9" fill="url(#white)"/>
+</g>
+</defs></svg>
+
+</body></html>

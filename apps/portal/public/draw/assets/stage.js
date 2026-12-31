@@ -5,7 +5,7 @@ function publicView(){
 }
 function canvasPage(c,d,items,caption){
  const g=c.getContext('2d'),w=c.width,h=c.height
- g.fillStyle='#102641';g.fillRect(0,0,w,h)
+ g.fillStyle='#102344';g.fillRect(0,0,w,h)
  const line=(s,x,y,sz,color,align='left',width=w-140)=>{
   g.fillStyle=color;g.font='600 '+sz+'px "Malgun Gothic","Noto Sans CJK KR",sans-serif';g.textAlign=align;g.fillText(s,x,y,width)
  }
@@ -26,7 +26,7 @@ function canvasPage(c,d,items,caption){
    line(r.at(-1),w-65,y,sz,'#fff','right',530)
   })
  }
- line(caption,62,h-45,25,'#93daca');line(d.mock?'실제 선발 효력 없음':'무작위 선정 시스템',w-62,h-45,21,'#bdd2ee','right')
+ line(caption,62,h-45,25,'#93daca');line(d.mock?'실제 선발 효력 없음':'공공 선정 시스템 00 DRAW',w-62,h-45,21,'#bdd2ee','right')
 }
 function present(){
  try{
@@ -104,10 +104,13 @@ function savePNG(){
  }catch(e){errorBox(e)}
 }
 function help(){
- dialog('무작위 선정 시스템 2.0',(WITH_SERVER?'<h3>온라인 인증서 발급</h3><p>실행자 토큰과 복구 암호를 입력하고 조건을 확인한 뒤 승인 요청을 보냅니다. 승인자가 <a href="/draw/admin" target="_blank" rel="noopener">승인 관리</a>에서 해당 회차를 승인하면 이 창으로 돌아와 추첨을 실행하세요. 외부 난수 확인이 지연되면 같은 요청을 이어서 진행하세요.</p><h3>휴대폰에서 확인하기</h3><p>PDF의 QR 코드를 스캔하거나 <a href="/draw/verify" target="_blank" rel="noopener">인증서 조회</a>에 확인코드를 입력합니다. 등록 결과와 문서를 대조하고, 파일까지 확인하려면 해당 화면에서 원본 PDF나 엑셀을 선택하세요. 온라인 발급 기록과 파일 일치 여부를 확인하는 서비스입니다. 기관의 신원이나 신청 자격은 확인하지 않습니다.</p>':'')+'<h3>첫 추첨</h3><p>950명 예시를 열어 보거나 번호를 생성하세요. 공개번호를 별도로 전달했다면 파일의 공개번호 열을 선택하세요. 그룹별 순번은 그룹마다 1번부터 시작합니다.</p><h3>발급</h3><p>기관·사업·회차와 공개 범위를 확인하고 추첨 조건 확인을 누르세요. 모의 추첨 외에는 복구 암호가 필요합니다. 발급 파일은 내부 조회 필터와 관계없이 같은 결과로 생성됩니다.</p><h3>자료 보관</h3><p>암호화 백업은 원본 명단과 발급 파일을 포함합니다. 복구 암호는 따로 보관하세요. 기기 저장은 지워질 수 있습니다. 단일 HTML은 다른 PC의 중복 추첨을 확인할 수 없습니다.</p><h3>자료 제한</h3><p>명단은 10만 행, 그룹은 500개까지입니다. 서식 없는 텍스트 번호를 권장합니다. XLSX의 직접 입력한 진한 빨간색 채우기만 자동 인식합니다.</p><details><summary>오픈소스 사용권</summary><pre style="white-space:pre-wrap">'+E($('license').textContent)+'</pre></details>')
+ dialog('공공 선정 시스템 00 DRAW',
+  '<h3>1. 대상과 조건 등록</h3><p>추첨 제목을 입력하고, 번호를 생성하거나 명단을 등록하세요. 명단은 10만 행, 그룹은 500개까지 사용할 수 있습니다. 그룹별 순번은 각 그룹의 1번부터 시작합니다.</p>'+
+  '<h3>2. 승인 요청</h3><p>주최 기관과 사업 ID를 입력하고 공개 범위를 확인하세요. 실행자 토큰과 복구 암호를 입력한 뒤 승인 요청을 보냅니다. 승인자가 <a href="/draw/admin" target="_blank" rel="noopener">승인 관리</a>에서 조건을 확인한 후 이 창으로 돌아와 추첨을 실행하세요. 난수 확인이 지연되면 같은 회차에서 이어서 진행하세요.</p>'+
+  '<h3>3. 발급과 보관</h3><p>공개할 PDF와 엑셀에는 지정한 범위의 결과만 담깁니다. 명단과 발급 파일은 암호화 백업을 받아 기관에서 보관하세요. 복구 암호를 잊으면 백업을 열 수 없습니다.</p>'+
+  '<h3>4. 인증서 진위 확인</h3><p>누구나 PDF의 QR 코드를 스캔하거나 <a href="/draw/verify" target="_blank" rel="noopener">인증서 조회</a>에 확인코드를 입력해 발급 상태와 결과를 조회할 수 있습니다. 원본 여부는 조회 화면에서 PDF 또는 엑셀 파일을 선택해 확인하세요.</p>'+
+  '<details><summary>오픈소스 사용권</summary><pre style="white-space:pre-wrap">'+E($('license').textContent)+'</pre></details>')
 }
-if(!WITH_SERVER)$('scope').querySelector('option[value=online]').disabled=true
-else{$('scope').value='online';show('serviceLinks',true)}
 document.addEventListener('click',e=>{if(!$('toolsMenu').contains(e.target))$('toolsMenu').open=false})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('toolsMenu').open)$('toolsMenu').open=false})
 refreshScope();source(0)

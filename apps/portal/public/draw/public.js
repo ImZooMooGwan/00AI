@@ -26,7 +26,7 @@ const initialCode=(admin?params.get('code'):location.pathname.split('/')[3])||''
 const initialNumber=admin?null:params.get('number');
 const qr=Boolean(!admin&&initialCode);
 const authToken=()=>$('auth').value.trim();
-const codePattern=/^[A-Z0-9]{18}$/;
+const codePattern=/^[A-F0-9]{18}$/;
 const badSig='전자서명을 확인하지 못했습니다. 주소를 확인한 뒤 최신 브라우저에서 다시 시도하세요.';
 let current=null, config=null, records=[], limit=10, epoch=0, authEpoch=0, loaded=false, busy=false;
 let activeNumber=null, page=0, matches=[];
@@ -54,7 +54,8 @@ async function api(endpoint,data=null) {
 }
 function clearRecord(){
   current=null; epoch++; matches=[]; activeNumber=null;
-  for(const id of ['card','controls','compare','results','latestLink','publicList']) $(id).hidden=true;
+  document.body.removeAttribute('data-result');
+  for(const id of ['card','controls','compare','results','latestLink','resultsLink','publicList']) $(id).hidden=true;
   for(const id of ['feedback','match','msg','summary']) set(id,'');
   for(const id of ['file','reason','findNumber']) $(id).value='';
   for(const id of ['info','evidence','events','ident','number','hashes','list','groups','counts','status','proof','title','issuer']) $(id).replaceChildren();
@@ -141,7 +142,7 @@ function displayRecord(d,number){
   const revoked=d.status==='revoked';
   const valid=d.status==='issued'&&!superseded&&selected;
   const demo=d.mock?'모의 추첨 · ':'';
-  const scope='인쇄된 내용과 아래 결과를 대조하세요. 파일 원본 여부는 별도로 검사합니다.';
+  const scope='종이 문서는 발급번호와 결과를 대조하세요. PDF와 엑셀은 파일 원본 대조로 확인할 수 있습니다.';
   if(revoked)state('bad',demo+'취소됨 · 무효','이 회차는 취소되었습니다. 발급된 모든 문서는 효력이 없습니다.');
   else if(superseded)state('warn',demo+'정정 전 문서','이 발급번호는 정정되어 효력이 없습니다. 최신 발급본을 확인하세요.');
   else if(valid&&d.mock) state('warn','모의 추첨 · 발급 기록 확인','실제 선발 효력이 없는 예시입니다. '+scope);
@@ -178,13 +179,7 @@ function displayRecord(d,number){
   showEvidence(d);
   if(valid){
     showResults(d.publicResult);
-    if(d.mock){
-      const box=append($('info'),'dt','원본 견본');
-      const links=append($('info'),'dd');
-      append(links,'a','PDF 열기').href='/draw/sample.pdf';
-      append(links,'span','　');
-      append(links,'a','엑셀 받기').href='/draw/sample.xlsx';
-    }
+    $('resultsLink').hidden=false;
   }
   $('compareLink').hidden=!selected;
   if(selected) {
@@ -198,6 +193,7 @@ function displayRecord(d,number){
   $('approve').parentElement.hidden=d.status!=='pending';
   $('entry').hidden=!admin;
   $('intro').hidden=!admin;
+  document.body.setAttribute('data-result','');
   $('card').hidden=false;
 }
 function showEvidence(d){
@@ -299,10 +295,10 @@ function changeFileTarget(){
   if(!m)return;
   const valid=current.status==='issued'&&current.number===m.number;
   const text=current.status==='revoked'?'취소된 회차입니다.':valid?'최신 발급본입니다.':'정정 전 문서입니다. 현재 효력이 없습니다.';
-  notice('validity',(current.mock?'모의 추첨 · ':'')+text,valid?'':'warn');
+  notice('validity',(current.mock?'모의 추첨 · ':'')+text,current.status==='revoked'?'bad':valid&&!current.mock?'':'warn');
   const hashes=$('hashes');hashes.replaceChildren();
   entry(hashes,'PDF',m.pdf,true);entry(hashes,'XLSX',m.xlsx,true);
-  $('file').value='';notice('match','아직 파일을 대조하지 않았습니다.');
+  $('file').value='';notice('match','');
 }
 async function checkFile(){
   const f=$('file').files[0],m=selectedManifest(),d=current;
@@ -378,9 +374,12 @@ $('findNumber').oninput=filterNumbers;
 $('prevPage').onclick=()=>{if(page>0){page--;renderNumbers();$('publicList').scrollIntoView();}};
 $('nextPage').onclick=()=>{if((page+1)*pageSize<matches.length){page++;renderNumbers();$('publicList').scrollIntoView();}};
 if(admin){
+  document.body.setAttribute('data-page','admin');
+  $('sessionBar').hidden=false;
+  set('kicker','APPROVAL');
   set('heading','추첨 승인 관리');
   set('intro','등록된 추첨 조건과 공개 범위를 검토한 뒤 승인하거나 취소하세요.');
-  document.title='추첨 승인 관리 · 무작위 선정 시스템';
+  document.title='추첨 승인 관리 · 공공 선정 시스템 00 DRAW';
   $('verifyLink').removeAttribute('aria-current');
   $('adminLink').setAttribute('aria-current','page');
   $('signin').hidden=false;

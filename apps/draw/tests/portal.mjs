@@ -25,6 +25,7 @@ try {
     assert.equal(c.url, BASE + '/api/' + path);
     assert.equal(c.headers.get('x-draw-token'), path === 'history' ? 'dummy' : null);
     assert.equal(c.headers.has('cookie'), false);
+    assert.equal(c.credentials, path === 'history' ? 'same-origin' : 'omit');
     assert.equal(c.headers.has('authorization'), false);
   }
   for (const path of ['plan', 'approve', 'run', 'issue', 'revoke']) {
@@ -33,7 +34,8 @@ try {
     assert.equal(c.url, BASE + '/api/' + path);
     assert.equal(c.headers.get('x-draw-token'), 'dummy');
     assert.equal(c.headers.get('content-type'), 'application/json');
-    assert.equal(c.credentials, 'omit');
+    assert.equal(c.credentials, 'same-origin');
+    assert.equal(c.mode, 'same-origin');
     assert.equal(c.redirect, 'error');
     assert.equal(c.body, '{}');
   }
