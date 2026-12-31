@@ -59,6 +59,13 @@ export async function handleDraw(request: Request, url: URL, env: { ASSETS: Fetc
     if (!user) return page(login);
     if (path==="/draw/console") return page(consolePage);
     if (path==="/draw/admin" && !user.isApprover) return page(operatorNotice,403);
+    const office=url.searchParams.get("office");
+    if(office!==null&&path==="/draw/work"){
+      const check=await gate(new Request(url.origin+"/api/draw-login/secure/readiness",{
+        method:"POST",headers:{"Content-Type":"application/json",Origin:url.origin,Cookie:request.headers.get("Cookie")||""},
+        body:JSON.stringify({ref:office})}),env);
+      if(!check.ok)return page('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>공식 업무 보류</title><main style="max-width:32em;margin:12vh auto;padding:1em;font:17px/1.7 system-ui"><h1>명부 등록 보류</h1>기관 승인과 재직·부서·추가 인증을 확인할 수 없습니다. 개인 업무에 공식 명부를 넣지 마세요.<p><a href="/draw/console">사업 관리로 돌아가기</a></p></main></html>',check.status);
+    }
     const csp=headers["Content-Security-Policy"];
     return new Response(request.method==="HEAD"?null:privatePage(path,user.label),{headers:{
       ...headers, "Cache-Control":"private, no-store", "Vary":"Cookie",

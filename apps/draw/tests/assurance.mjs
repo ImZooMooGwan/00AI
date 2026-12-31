@@ -36,7 +36,7 @@ const DRAW_LOGIN={
 const portal='https://00ai.kr', root=portal+'/api/draw-login/';
 let calls=0,mode='ok',cookie='';
 let email='test@korea.kr'; const pin='123456';
-const env={DRAW_LOGIN,ACCOUNT_AUTH:{async fetch(req){
+const env={DRAW_LEGACY_FIXTURES:()=>true,DRAW_LOGIN,ACCOUNT_AUTH:{async fetch(req){
  calls++;
  assert.equal(new URL(req.url).origin,'https://note.00ai.kr');
  assert(!req.headers.has('Cookie')&&!req.headers.has('Authorization'));

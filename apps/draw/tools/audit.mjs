@@ -50,7 +50,7 @@ export async function audit(bundle,publicKey,orgKey='',relay=fetchVerified){
   assert.equal(fresh.signature,d.beacon.signature);
  }else assert.equal(d.beacon.chainHash,'ordered');
  assert.deepEqual(independentlySample(d.seed,d.groups),d.indices,'선정 위치 불일치');
- return rules.verifyResult(d,d.publicResult,p,previous);
+ return rules.verifyResult(d,d.publicResult,p,previous,bundle.previousProof);
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [file,publicKey,orgKey]=process.argv.slice(2);

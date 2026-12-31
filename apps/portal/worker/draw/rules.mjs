@@ -47,6 +47,81 @@ async function batches(values,fn){
  for(let i=0;i<values.length;i+=256)out.push(...await Promise.all(values.slice(i,i+256).map((v,j)=>fn(v,i+j))));
  return out;
 }
+// A vacancy decision is a deterministic change to a signed queue. Labels here
+// are the sealed group aliases, never user-supplied lookup names. Row positions
+// always refer to the immediate parent (even after multiple promotions).
+const validVacancy=x=>!!x&&same(Object.keys(x).sort(),['from','hours','mode','to'])&&
+ ['hold','transfer','unfilled','renotice'].includes(x.mode)&&[x.from,x.to].every(i=>integer(i)&&i<500)&&
+ x.from!==x.to&&Number.isSafeInteger(x.hours)&&x.hours>0&&x.hours<=8760;
+function vacancyTime(layout,now){
+ if(!layout.vacancy)return;
+ ok(layout.vacancy.deadlines.every(t=>Number.isSafeInteger(t)&&t>=0&&t<=now),
+  '아직 공고의 응답 기한이 지나지 않았습니다.',409);
+}
+function vacancyRows(groups,old,removed,skipped,policy){
+ ok(validVacancy(policy)&&integer(removed)&&Array.isArray(skipped)&&skipped.every(integer),'승계 정책을 확인하세요.');
+ const base=old[removed];
+ ok(base?.[1]==='본선정','취소할 본선정자가 없습니다.',409);
+ const source=groups.findIndex(g=>g[0]===base[0]);
+ ok(source>=0,'원회차의 유형이 필요합니다.',409);
+ const queue=g=>old.map((row,i)=>[row,i]).filter(([r])=>r[0]===g&&r[1]==='예비').sort(([a],[b])=>a[2]-b[2]).map(([,i])=>i);
+ const candidates=queue(base[0]);
+ if(policy.mode==='transfer'&&source===policy.from){
+  ok(groups[policy.to],'전환할 모집유형을 확인하세요.');
+  candidates.push(...queue(groups[policy.to][0]));
+ }
+ ok(skipped.every((k,i)=>k===candidates[i]),'앞 순번부터 제외 근거를 입력하세요.',409);
+ const promoted=candidates[skipped.length];
+ ok(integer(promoted),policy.mode==='unfilled'?'대기 소진 · 공고에 따라 미충원 결재가 필요합니다.':
+  policy.mode==='renotice'?'대기 소진 · 신규 공고 절차를 진행하세요.':'같은 그룹의 유효 예비자가 없습니다. 후속 절차를 보류합니다.',409);
+ const next=old[promoted],cross=next[0]!==base[0],rows=[],omit=new Set(skipped);
+ const revised=groups.map(g=>g.slice());
+ const index=new Map(revised.map(g=>[g[0],g]));
+ for(const i of [removed,...skipped]){
+  const row=old[i],g=index.get(row[0]);
+  g[1]--;g[row[1]==='예비'?3:2]--;
+ }
+ const target=index.get(next[0]);
+ target[2]++;target[3]--;
+ const ordinal=new Map(groups.map(g=>[g[0],[0,0]]));
+ for(let i=0;i<old.length;i++){
+  if(omit.has(i)||i===(cross?removed:promoted))continue;
+  const row=old[i],replace=i===(cross?promoted:removed);
+  const reserve=!replace&&row[1]==='예비';
+  const number=++ordinal.get(row[0])[reserve?1:0];
+  rows.push([row[0],reserve?'예비':'본선정',number,replace?next[3]:row[3]]);
+ }
+ return {promoted,rows,groups:revised,cross};
+}
+async function verifyVacancy(l,previous,priorProof){
+ const v=l.vacancy,policy=l.policy.vacancy,r=previous?.publicResult;
+ ok(v&&r&&previous.status==='issued'&&previous.code===l.policy.prior&&priorProof?.layout,
+    '직전 회차의 발급 상태와 봉인 자료를 확인하세요.',409);
+ equal(await seal(priorProof.roster,priorProof.config,await digest(priorProof.layout)),previous.seal);
+ equal(priorProof.layout.policy.vacancy,policy);
+ equal(priorProof.layout.groups,r.groups);equal(priorProof.layout.counts,r.counts);
+ const issued=Date.parse(previous.issues?.[0]?.manifest?.registered||previous.time);
+ ok(v.deadlines.every(t=>t===0||t>=issued+policy.hours*3600000),'응답 시작 시각과 공고상 기한이 일치하지 않습니다.',409);
+ let old=r.rows;
+ if(r.summary){
+  // Chain only one-way random ticket commitments; never send private IDs,
+  // openings, plain codes or the private roster for a summary issuance.
+  const prior=priorProof.layout;
+  const blinded=prior.vacancy?prior.vacancy.order:
+    previous.indices.flatMap((list,i)=>list.map(j=>prior.slots[i][j]));
+  old=[];
+  for(const [label,,a,b] of r.groups){
+   for(let i=0;i<a+b;i++)old.push([label,i<a?'본선정':'예비',i<a?i+1:i-a+1,blinded[old.length]]);
+  }
+  ok(old.length===blinded.length&&blinded.every(hash)&&new Set(blinded).size===blinded.length,'이전 회차의 순번 증거가 필요합니다.',409);
+ }
+ const {promoted,rows,groups}=vacancyRows(r.groups,old,l.removed,v.skipped,policy);
+ equal(promoted,v.promoted);equal(groups,l.groups);
+ const [total,x,n,a,b,left]=r.counts,k=v.skipped.length+1;
+ equal(l.counts,[total,x+k,n-k,a,b-k,left]);
+ equal(v.order,r.summary?rows.map(row=>row[3]):[]);
+ return rows;
+}
 async function create(D,p,parent){
  const pub=D.publicData({pre:p,out:[],time:'2026-01-01'},{issued:'2026-01-01',version:1});
  const bins=D.binsFor(p,parent);
@@ -54,7 +129,19 @@ async function create(D,p,parent){
  for(const t of bins)slots.push(await batches(t.bin,async i=>ticket(await opening(p.salt,i),p.rows[i].code)));
  const teams=[3,4].includes(p.m)?p.q.map(([g,n],i)=>[p.groupsPublic&&p.policy!=='summary'?g:(p.m===3?'팀 ':'등급 ')+(i+1),n]):[];
  const removed=p.change?parent.out.findIndex(o=>o.i===p.change.cancel):-1;
- return {slots,counts:pub.counts,groups:pub.groups,teams,removed,move:p.move||null,policy:p.guard};
+ const layout={slots,counts:pub.counts,groups:pub.groups,teams,removed,move:p.move||null,policy:p.guard};
+ if(p.change&&p.guard?.vacancy){
+  const v=p.change.decision;
+  ok(v,'선정 취소·예비 제외 사유와 기한이 필요합니다.');
+  const change=D.changeOrder(p,parent);
+  const reasonHash=await digest(['00DRAW/vacancy/1',p.salt,v.entries]);
+  const order=p.policy==='summary'?await batches(change.rows,async row=>{
+   const i=row[3];
+   return ticket(await opening(v.originSalt,i),p.rows[i].code);
+  }):[];
+  layout.vacancy={promoted:change.promoted,skipped:v.skipped,deadlines:v.entries.map(e=>e.deadline),reasonHash,order};
+ }
+ return layout;
 }
 async function packageProof(D,p,parent,rec){
  const layout=await create(D,p,parent),{roster,config}=await D.seal(p);
@@ -65,7 +152,24 @@ async function verifyPlan(d,proof,policy){
  const {layout:l,roster,config}=proof||{};
  ok(l&&hash(roster)&&hash(config)&&Array.isArray(l.slots)&&l.slots.length===d.groups.length,'검증용 명단이 필요합니다.');
  equal(l.policy,policy);
- equal(Object.keys(l).sort(),['counts','groups','move','policy','removed','slots','teams']);
+ const succession=!!policy.vacancy&&d.action==='예비순위 승계';
+ equal(Object.keys(l).sort(),['counts','groups','move','policy','removed','slots','teams',...(succession?['vacancy']:[])]);
+ if(policy.vacancy){
+  ok(validVacancy(policy.vacancy)&&policy.managed&&policy.dual,'등록된 분리 승인 사업에서 결원 규칙을 사용하세요.');
+  ok(succession||d.action==='신규 추첨'&&d.round===1,'승계만 허용하는 공고입니다.',409);
+  if(policy.vacancy.mode==='transfer'){
+   ok(d.disclosure.method==='그룹별 선정'&&l.groups[policy.vacancy.from]&&l.groups[policy.vacancy.to],'전환 대상 모집유형을 확인하세요.');
+  }
+  if(succession){
+   ok(!d.disclosure.orderOnly&&['그룹별 선정','일반 · 본선정 및 예비선정'].includes(d.disclosure.method),'이 추첨 방식은 예비순위 승계를 지원하지 않습니다.');
+   const v=l.vacancy;
+   equal(Object.keys(v||{}).sort(),['deadlines','order','promoted','reasonHash','skipped']);
+   ok(integer(v.promoted)&&hash(v.reasonHash)&&Array.isArray(v.skipped)&&v.skipped.every(integer)&&
+      Array.isArray(v.deadlines)&&v.deadlines.length===v.skipped.length+1&&v.deadlines.every(t=>Number.isSafeInteger(t)&&t>=0)&&
+      Array.isArray(v.order)&&v.order.length===(d.disclosure.summary?l.counts[3]+l.counts[4]:0)&&v.order.every(hash),'승계 증거 형식 오류');
+   equal(d.groups,[[1,0]]);
+  }
+ }
  equal(await seal(roster,config,await digest(l)),d.seal);
  const label=x=>typeof x==='string'&&x.length>0&&x.length<=95&&!/[@<>\x00-\x1f]|(?:0\d{1,2}[- .]?\d{3,4}[- .]?\d{4})|\d{6}[- ]?\d{7}|^[=+\-]/.test(x);
  ok(Array.isArray(l.groups)&&l.groups.every(g=>Array.isArray(g)&&label(g[0])&&(d.disclosure.groupsPublic||/^(전체|(팀|등급|유형) [1-9]\d{0,4})$/.test(g[0]))),'공개할 모집유형을 확인하세요.');
@@ -96,7 +200,7 @@ async function verifyPlan(d,proof,policy){
   (team?l.teams.reduce((s,t)=>s+t[1],0)===a&&b===0:!l.teams.length),'배정 수를 확인하세요.');
  return true;
 }
-async function verifyResult(d,r,p,previous){
+async function verifyResult(d,r,p,previous,previousProof){
  const l=p.layout;
  await verifyPlan(d,p,l.policy);
  equal(r.counts,l.counts);equal(r.groups,l.groups);
@@ -106,6 +210,15 @@ async function verifyResult(d,r,p,previous){
  const indices=await indicesFor(d.groups,seed);
  equal(indices,d.indices);
  if(l.policy.dual)equal(d.approvalMode,'designated');
+ if(l.vacancy){
+  equal(d.disclosure,previous?.disclosure);
+  ok(previous.org===d.org&&previous.project===d.project&&previous.round+1===d.round,'이전 회차 정보가 다릅니다.',409);
+  const rows=await verifyVacancy(l,previous,previousProof);
+  if(r.summary){equal(r.rows,[]);equal(p.reveals,[]);return 'summary'}
+  equal(rows,r.rows);
+  ok(p.reveals.length===rows.length&&p.reveals.every(hash),'공개 검증 자료 누락');
+  return 'linked';
+ }
  if(r.summary){equal(r.rows,[]);equal(p.reveals,[]);return 'summary'}
  ok(r.rows.length===l.counts[3]+l.counts[4]&&p.reveals.length===r.rows.length&&p.reveals.every(hash),'공개번호 검증자료를 확인하세요.');
  const labels=[],expected=[];
@@ -151,5 +264,5 @@ async function verifyKey(pub,sig,d){
  return await crypto.subtle.verify('Ed25519',key,un64(sig),bytes(authorization(d.id,d.code,d.seal)));
  }catch{return false}
 }
-return Object.freeze({create,transfer,packageProof,verifyPlan,verifyResult,authorization,verifyKey,digest,seal,indicesFor});
+return Object.freeze({validVacancy,vacancyTime,vacancyRows,verifyVacancy,create,transfer,packageProof,verifyPlan,verifyResult,authorization,verifyKey,digest,seal,indicesFor});
 }

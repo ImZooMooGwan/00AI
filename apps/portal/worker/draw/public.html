@@ -288,6 +288,10 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div id="sessionBar" hidden><span id="sessionUser"></span><button type="button" id="signOut">로그아웃</button></div>
 </nav></header>
 <main>
+<section class="sheet" id="boardBox" hidden aria-labelledby="boardHeading">
+<h2 id="boardHeading">공고별 추첨 기록</h2><p class="sub">승인 요청 전부터 중단된 시도까지 시간순으로 표시합니다. 기록 대기 상태는 독립 보관이 확인되지 않은 상태입니다.</p>
+<p role="status" id="boardState"></p><ol id="boardItems" style="padding-inline-start:24px;overflow-wrap:anywhere"></ol>
+<button id="boardMore" hidden>다음 기록 더 보기</button><p id="appeal"></p></section>
 <div class="top">
   <span class="kicker" id="kicker">VERIFICATION</span>
   <h1 id="heading">인증서 조회</h1>
@@ -412,7 +416,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <p class="sub">확인서가 없거나 대조가 되지 않으면 공고의 접수처에 신청 내역과 이의신청 절차를 문의하세요. 접수 증빙과 이 회차의 확인코드를 준비해 주세요.</p>
 </section>
 <section class="sheet" id="assurance" hidden tabindex="-1">
-  <h2>공정성 재검증</h2><p id="proofState" role="status" class="notice"></p>
+  <h2>공정성 재검증</h2><p id="officeLink"></p><p id="proofState" role="status" class="notice"></p>
   <div id="lineage" class="row"></div>
   <div id="proofTools" hidden><button id="saveProof">검증 JSON 저장</button>
   <label for="proofFile">기관이 제공한 검증 자료 대조 (proof.json)</label><input type="file" id="proofFile" accept=".json">
@@ -429,5 +433,5 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div class="row"><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/">추첨 업무</a><a href="/draw/console">사업 관리</a><a href="/draw/admin">승인 관리</a></div>
 </footer>
 </main>
-<script src="/draw/rules.js?v=40"></script><script src="/draw/registry-client.js?v=40"></script><script src="/draw/verify-client.js?v=40"></script><script src="/draw/public.js?v=40"></script>
+<script src="/draw/rules.js?v=50"></script><script src="/draw/registry-client.js?v=50"></script><script src="/draw/verify-client.js?v=50"></script><script src="/draw/public.js?v=50"></script>
 </body></html>

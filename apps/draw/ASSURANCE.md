@@ -1,4 +1,6 @@
-# 00 DRAW v4 운영·검증 안내
+# 00 DRAW v4 기존 발급본과 운영 기록
+
+이 문서는 기존 회차의 검증·보존용이다. v5 공식 사업은 [기관 심사와 검수 기준](PILOT-V5.md)과 [별도 검증기 안내](INDEPENDENT.md)를 적용한다. 과거 발급본의 승인 등급을 올리지 않는다.
 
 [업무 매뉴얼](https://00ai.kr/draw/manual) · [사업 관리](https://00ai.kr/draw/console) · [조회](https://00ai.kr/draw/verify)
 

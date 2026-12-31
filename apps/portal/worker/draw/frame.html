@@ -38,6 +38,7 @@
     </details>
   </div>
 </div>
+<div id="officeMessage" class="panel" role="status" style="margin:12px auto;max-width:1400px;padding:14px 20px;color:#163c6b;background:#edf6ff">개인 업무 · 기관 소속 미확인　공식 명부를 열기 전 <a href="/draw/console">사업 관리</a>에서 승인된 공고의 ‘공식 업무 시작’을 선택하세요.</div>
 <div class="layout">
 <aside aria-label="추첨 대상 및 조건">
 <section class="panel">
@@ -130,7 +131,7 @@
 <div class="row"><button onclick="copyPublic(true)">공개번호 복사</button><button onclick="copyPublic(false)">공개 명단 복사</button><button onclick="savePNG()">공개 결과 PNG</button><button id="redraw" onclick="again()">재추첨 · 충원</button></div>
 <details><summary>내부용 파일 · 개인정보 포함</summary><div class="bar"><select id="kind"><option>전체 결과 (6개 시트)</option><option>본선정 명단</option><option>예비선정 명단</option><option>선정 표기 사본</option><option>그룹·팀별 명단</option></select><button onclick="book(1)">내부용 엑셀 저장</button><button onclick="filtered()">조회 내역 저장</button></div><div class="hint">내부용에는 원본 개인정보가 포함됩니다. 사본은 선택한 명단의 값만 저장하며 서식·수식·다른 시트는 보존하지 않습니다.</div></details></div></section>
 <section class="panel"><div class="spread"><h2><span class="step">05</span>추첨 이력 <small id="count">0회</small></h2>
-<div class="row"><button onclick="saveLog()">암호화 백업</button><button onclick="vault()">복구 · 불러오기</button></div></div>
+<div class="row"><button onclick="saveLog()">전체 백업 · 개인 보관용</button><button onclick="vault()">복구 · 불러오기</button></div></div>
 <input id="query" aria-label="이력 찾기" placeholder="사업, 발급번호, 회차, 일시로 찾기" oninput="historyList()">
 <div id="history" class="hint">추첨 후 이곳에서 원본 파일을 다시 받을 수 있습니다.</div>
 <small>창을 닫기 전에 암호화 백업을 별도 보관하세요. 암호는 복구할 수 없습니다.</small></section>

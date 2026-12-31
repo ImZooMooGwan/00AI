@@ -162,6 +162,23 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
     }}
   ]));
  }
+ async function downloadOffice(ref){
+  const bundle={evidence:[],events:[]};
+  for(const part of ['events','evidence']){
+   let after=0;
+   for(;;){
+    const page=await request('office-export',{ref,part,after});
+    if(bundle.registration&&JSON.stringify(bundle.registration)!==JSON.stringify(page.registration))throw Error('등록 정보가 변경되었습니다.');
+    bundle.registration=page.registration;
+    for(const row of page.data){
+     if(!Number.isSafeInteger(row.cursor)||row.cursor<=after)throw Error('기록 순서를 다시 확인하세요.');
+     after=row.cursor;bundle[part].push(row);
+    }
+    if(!page.more)break;
+   }
+  }
+  save(bundle,'00DRAW-기관증빙-'+ref.slice(0,10)+'.json');
+ }
  async function refresh(){
   data=await request('dashboard');$('me').textContent=[roleNames[data.role],data.org,data.dept].filter(Boolean).join(' · ');
   $('management').hidden=data.role!=='manager';$('assignments').hidden=!data.projects.length;
@@ -170,16 +187,26 @@ function drawBudget(rows,contract,monthly,months,{actual,build,cost,migration}){
    $(id).replaceChildren();for(const v of new Set(values))make('option',$(id),v||'전체').value=v;
   }
   await loadTransfers();
-  table('projects',['기관 / 부서','공고 ID','원공고','마감 일시(한국)','원장 대조','승인','기관 키','회당 단가','검토 근거'],data.projects.map(p=>[dept(p),p.project,
+  table('projects',['기관 / 부서','공고 ID','원공고','마감 일시(한국)','원장 대조','승인','기관 키','회당 단가','검토 근거','공고 기록 및 업무'],data.projects.map(p=>[dept(p),p.project,
    e=>{if(!p.notice){e.textContent='미등록';return}
     const a=make('a',e,p.notice+' · '+p.revision+'차');if(p.url?.startsWith('https://')){a.href=p.url;a.target='_blank';a.rel='noopener noreferrer'}
-   },p.deadline?new Date(p.deadline).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'미등록',p.requireLedger?'필수':'선택',p.dual?'분리':'직접 허용',p.key?'등록':'미사용',fmt(p.rate),p.review]));
+   },p.deadline?new Date(p.deadline).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'미등록',p.requireLedger?'필수':'선택',p.dual?'분리':'직접 허용',p.key?'등록':'미사용',fmt(p.rate),p.review,e=>{
+    if(!p.published){e.textContent='이전 등록';return}
+    make('a',e,'회차 기록').href='/draw/verify?board='+p.published;
+    if(data.role==='operator')make('a',e,' · 공식 업무 시작').href='/draw/work?office='+p.ref;
+    if(['manager','auditor'].includes(data.role))button(e,'기관 증빙 저장',()=>downloadOffice(p.ref));
+   }]));
   resetBudget();render();
  }
  for(const id of ['register','member'])$(id).onsubmit=async e=>{
   e.preventDefault();const form=e.currentTarget,body=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]));
   if(id==='register'){
    const {notice,revision,deadline,url,requireLedger}=body;
+   body.vacancy={from:Number(body.fromGroup)-1,to:Number(body.toGroup)-1,mode:body.mode,hours:Number(body.hours)};
+   for(const key of ['fromGroup','toGroup','mode','hours'])delete body[key];
+   body.minimum=Number(body.minimum);body.witness=!!body.witness;
+   if(body.appealUntil)body.appealUntil=new Date(body.appealUntil+':00+09:00').toISOString();
+   if(!DrawRules.validVacancy(body.vacancy))return error('응답 기한과 서로 다른 모집유형 순서를 확인하세요.');
    const at=Date.parse(deadline+':00+09:00');
    if(!Number.isFinite(at))return error('한국 시간 기준으로 접수 마감일을 입력하세요.');
    for(const k of ['revision','deadline','url','requireLedger'])delete body[k];

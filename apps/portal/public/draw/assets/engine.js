@@ -77,7 +77,14 @@ function binsFor(p,parent){
  }
  return base
 }
-function substitute(parent,kind,id,reason){
+function changeOrder(p,parent){
+ const groups=grouped(p)?p.q.map(([g,a,b])=>[g,0,a,b]):[['',0,p.a,p.b]]
+ const old=parent.out.map(o=>[o.g,o.rank?'예비':'본선정',o.rank||o.groupOrder,o.i])
+ return DrawRules.vacancyRows(groups,old,parent.out.findIndex(o=>o.i===p.change.cancel),
+  p.change.decision.skipped,p.guard.vacancy)
+}
+function substitute(parent,kind,id,reason,decision={}){
+
  const p=structuredClone(parent.pre)
  must(!orderOnly(p)&&['succession','replace'].includes(kind),'순번 배정에 승계 규칙이 없습니다.')
  const old=parent.out.find(o=>!o.rank&&p.rows[o.i].id===id)
@@ -85,7 +92,39 @@ function substitute(parent,kind,id,reason){
  p.rows[old.i].x='취소 · '+reason
  p.change={kind,cancel:old.i}
  p.parent=parent.id;p.reason=reason;p.round++;p.salt=hex(random(16))
- if(kind==='succession'){
+ if(p.guard?.vacancy){
+  must(kind==='succession'&&(p.m===0||p.m===1),'이 공고는 예비순위 승계만 허용합니다.')
+  const rule=p.guard.vacancy
+  const entry=(e,note)=>{
+   const type=e.type||'포기'
+   must(['포기','자격 미달','서류 미제출','연락 두절'].includes(type)&&typeof note==='string'&&note.trim()&&note.length<=160,'제외 근거를 160자 이내로 입력하세요.')
+   const timed=['서류 미제출','연락 두절'].includes(type)
+   const start=timed?Date.parse(e.contact):0
+   must(!timed||Number.isSafeInteger(start)&&start>0,'연락·서류 요청 시각을 한국 시간으로 입력하세요.')
+   return {type,note:note.trim(),start,deadline:timed?start+rule.hours*3600000:0}
+  }
+  const entries=[entry(decision,reason)]
+  const skips=decision.skips||[]
+  const byId=new Map(parent.out.map((o,i)=>[p.rows[o.i].id,i]))
+  const skipped=skips.map(s=>{
+   entries.push(entry(s,s.note))
+   return byId.get(s.id)
+  })
+  const originSalt=parent.pre.change?.decision?.originSalt||parent.pre.salt
+  p.change.decision={skipped,entries,originSalt}
+  const picked=changeOrder(p,parent)
+  p.change.cross=picked.cross
+  p.b-=skipped.length+1
+  for(const [j,i] of [...skipped,picked.promoted].entries()){
+   const o=parent.out[i]
+   if(i!==picked.promoted)p.rows[o.i].x='예비 제외 · '+entries[j+1].note
+   if(grouped(p))p.q.find(q=>q[0]===o.g)[2]--
+  }
+  if(picked.cross){
+   p.q.find(q=>q[0]===old.g)[1]--
+   p.q.find(q=>q[0]===parent.out[picked.promoted].g)[1]++
+  }
+ }else if(kind==='succession'){
   must(parent.out.some(o=>o.g===old.g&&o.rank>0),'같은 그룹의 유효 예비자가 없습니다.')
   p.b--
   if(grouped(p))p.q.find(q=>q[0]===old.g)[2]--
@@ -109,7 +148,10 @@ function select(p,parent,word){
   }
   let chosen=perm.slice(0,a+b)
   indices.push(chosen)
-  if(p.change){
+  if(p.change?.decision){
+   const {rows}=changeOrder(p,parent)
+   for(const [g,stage,n,i] of rows)add(i,g,n,stage==='예비'?n:0)
+  }else if(p.change){
    const old=parent.out.find(o=>o.i===p.change.cancel)
    const next=parent.out.filter(o=>o.g===old.g&&o.rank).sort((x,y)=>x.rank-y.rank)[0]
    const promote=p.change.kind==='succession',replacement=promote?next.i:bin[chosen[0]]
@@ -181,9 +223,9 @@ function publicData(rec,issue){
  if(server)must(url,'발급 서버 주소 또는 확인코드가 일치하지 않습니다.')
  const kst=t=>new Date(Date.parse(t)+32400000).toISOString().slice(0,19).replace('T',' ')+' KST'
  return {unit:p.unit,version:issue.version,mock:p.scope==='test'||!!server?.mock,online:!!server,org:issue.org||p.org,title:p.title,drawId:rec.id,round:p.round,number:issue.number,time:kst(rec.time),issued:kst(issue.issued),firstIssued:kst(issue.firstIssued||issue.issued),previous:issue.previous||'',method:p.method,action:p.action,
- algorithm:p.change?.kind==='succession'?'동일 그룹 예비순위 승계':(server?'AES-CTR':'Web Crypto')+' · Fisher–Yates v2',
+ algorithm:p.change?.kind==='succession'?(p.change.cross?'공고에 따른 유형 전환 승계':'동일 그룹 예비순위 승계'):(server?'AES-CTR':'Web Crypto')+' · Fisher–Yates v2',
  code:server?.code||'',url,beacon:p.change?.kind==='succession'?'예비순위 승계 · 난수 미사용':server?(server.mock?'모의 난수':'drand')+' #'+server.beacon.round:'',qr:url?qrMatrix(url):null,
  counts:[p.rows.length,p.rows.length-valid,valid,p.a,p.b,valid-p.a-p.b],groups,orderOnly:order,hashes:[rec.roster,rec.config,rec.hash,''],heads,rows,note:[summary?'명단 비공개 · 요약 발급':'',issue.version>1?'정정 또는 재생성본 v'+issue.version:''].filter(Boolean).join(' · ')}
 }
-return {must,hex,random,te,dec,enc,canon,sha,digest,bytes,prepare,same,safeText,binsFor,applyCodes,substitute,select,seal,run,replay,orderOnly,used,matchProject,verifyLink,publicData}
+return {must,hex,random,te,dec,enc,canon,sha,digest,bytes,prepare,same,safeText,binsFor,applyCodes,substitute,changeOrder,select,seal,run,replay,orderOnly,used,matchProject,verifyLink,publicData}
 })()

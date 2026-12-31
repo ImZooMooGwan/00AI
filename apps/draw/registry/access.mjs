@@ -24,6 +24,8 @@ export async function identity(request){
     if(data?.ok!==true||data.operation!==operation||data.policy!==policy||
        !accountId(data.actor))return {status:403};
     const {actor,approver,role}=data;
+    if(data.binding!==undefined&&!accountId(data.binding))return {status:403};
+    const office=data.binding?{binding:data.binding}:{};
     const allowed=role==='approver'?['approve','revoke','history']:
       role==='operator'?['plan','run','issue','approve']:[];
     if(!allowed.includes(operation))return {status:403};
@@ -31,13 +33,13 @@ export async function identity(request){
       const t=data.transfer;
       if(!['run','issue'].includes(operation)||role!=='operator'||!accountId(t?.original)||t.original===actor||
         ![t.id,t.transferId].every(v=>typeof v==='string'&&/^[0-9a-f-]{36}$/.test(v)))return {status:403};
-      return {status:200,actor,role,transfer:{id:t.id,transferId:t.transferId,original:t.original}};
+      return {status:200,...office,actor,role,transfer:{id:t.id,transferId:t.transferId,original:t.original}};
     }
     if(operation==='plan'){
       if(!accountId(approver))return {status:403};
-      return {status:200,actor,role,approver};
+      return {status:200,...office,actor,role,approver};
     }
-    return {status:200,actor,role};
+    return {status:200,...office,actor,role};
   }catch{return {status:503};}
 }
 export async function authReady(){

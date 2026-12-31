@@ -164,7 +164,7 @@
     if (!d.online || d.mock || !d.url || !d.qr?.length) throw Error('QR 확인코드가 있는 온라인 발급 기록이 필요합니다.');
     const heading='추첨 결과 인증서';
     const badge='온라인 발급';
-    const mark='온라인 발급 · 등록 내역 확인용';
+    const mark=d.channel||'온라인 발급 · 등록 내역 확인용';
     const orderOnly=!!d.orderOnly, counts=d.counts, groups=d.groups||[], heads=d.heads||[], rows=d.rows||[];
     function page() {
       pg=[]; pages.push(pg);
