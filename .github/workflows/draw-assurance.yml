@@ -1,0 +1,24 @@
+name: 00 DRAW assurance
+on:
+  push:
+    branches: [draw/assurance-v3]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify DRAW
+        working-directory: apps/draw
+        run: |
+          set -euo pipefail
+          node tests/portal.mjs
+          node tests/gate.mjs
+          node tests/registry.mjs
+          if test -f tests/assurance.mjs; then node tests/assurance.mjs; fi
+          for f in ../portal/public/draw/{*.js,assets/*.js} ../portal/worker/draw/*.mjs; do node --check "$f"; done
