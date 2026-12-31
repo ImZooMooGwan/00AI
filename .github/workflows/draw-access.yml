@@ -1,0 +1,46 @@
+name: Configure 00 DRAW email login
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/draw-access.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: draw-access
+jobs:
+  setup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Configure isolated Cloudflare Access login for 00 DRAW
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          def api(path, body=None):
+              req=urllib.request.Request("https://api.cloudflare.com/client/v4/"+path, headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"],"Content-Type":"application/json"},data=None if body is None else json.dumps(body).encode())
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as res: data=json.load(res)
+              except urllib.error.HTTPError as e:
+                  print("Cloudflare request failed",path.split("/")[-1],e.code)
+                  raise SystemExit(1)
+              if not data["success"]: raise SystemExit("Cloudflare configuration failed")
+              return data["result"]
+          zone,=api("zones?name=00ai.kr&status=active")
+          prefix="accounts/"+zone["account"]["id"]+"/access/"
+          target="00ai.kr/draw/gate"
+          name="00 DRAW @korea.kr"
+          apps=api(prefix+"apps?per_page=100")
+          pin=next((p["id"] for p in api(prefix+"identity_providers?per_page=100") if p["type"]=="onetimepin"),None)
+          if not pin: raise SystemExit("An existing one-time PIN identity provider is required")
+          existing=[app for app in apps if app.get("domain")==target or any(d.get("uri")==target for d in app.get("destinations",[]))]
+          if existing:
+              app,=existing
+              if app["name"]!=name: raise SystemExit("Route already managed. No change made.")
+          else:
+              policy={"name":name,"decision":"allow","include":[{"email_domain":{"domain":"korea.kr"}}]}
+              app=api(prefix+"apps",{"name":name,"type":"self_hosted","destinations":[{"type":"public","uri":target}],"allowed_idps":[pin],"policies":[policy],"auto_redirect_to_identity":True,"session_duration":"1h","app_launcher_visible":False,"http_only_cookie_attribute":True})
+          print("00 DRAW application audience", app['aud'])
+          PY
