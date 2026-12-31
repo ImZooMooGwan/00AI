@@ -28,7 +28,8 @@
    const {action,groups,org,project,round,seal,title,disclosure}=r;
    if(d.planHash!==await hash({action,disclosure:sorted(disclosure),groups,org,project,round,seal,title})||
      d.id!==r.id||d.code!==r.code||d.status!==r.status||d.number!==(r.number||'')||
-     JSON.stringify(d.timeline)!==JSON.stringify(r.timeline)||d.versions.length!==r.issues.length)return false;
+     JSON.stringify(d.timeline)!==JSON.stringify(r.timeline)||d.versions.length!==r.issues.length||
+     r.approvalMode!==d.timeline.find(e=>e.kind==='approved')?.approvalMode)return false;
    const pub=r.publicResult?await hash(sorted(r.publicResult)):null;
    if(!!pub!==!!r.issues.length)return false;
    for(const [i,issue] of r.issues.entries()){

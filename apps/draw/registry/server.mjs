@@ -1,5 +1,5 @@
-import {identity,authReady} from './access.mjs';
-import {BASE,sha,digest,requireOK as ok,clock,signatureService,authorize,planData,finishDraw,issueEntry,signedRecord,roundAt,emitted,QUICK,fetchVerified} from './core.mjs';
+import {identity,authReady,accountId,policy} from './access.mjs';
+import {BASE,sha,digest,requireOK as ok,clock,signatureService,planData,finishDraw,issueEntry,signedRecord,roundAt,emitted,QUICK,fetchVerified} from './core.mjs';
 import sample from './example.json' with {type:'json'};
 const json=JSON.stringify, parse=JSON.parse;
 const mask=d=>{const {receipt,result,indices,seed,beacon,...brief}=d;return brief};
@@ -17,10 +17,33 @@ export function store(db,keys){
   ok(await keys.verify(last)&&last.data.id===p.id&&last.data.rev===p.rev&&last.data.state===await sha(p.doc)&&p.last===await digest(last),'저장된 이력의 서명이 일치하지 않습니다.',409);
   return {d:parse(p.doc),rev:p.rev,last:p.last};
  }
+ // The first signed event is the immutable account binding. Neither a public
+ // code, a local backup nor a request body's claimed email can transfer it.
+ async function assignment(id){
+  const row=await one('SELECT event FROM audit WHERE id=? AND rev=1',id);
+  const first=row&&parse(row.event), data=first?.data;
+  ok(data&&data.id===id&&data.rev===1&&data.kind==='pending'&&data.previous===''&&
+     await keys.verify(first),'최초 등록 이력의 서명을 확인할 수 없습니다.',409);
+  if(data.actor==='operator'&&data.policy===undefined&&data.approver===undefined)return null;
+  ok(data.policy===policy&&accountId(data.actor)&&accountId(data.approver),'회차 권한을 확인할 수 없습니다.',403);
+  return data;
+ }
+ async function history(user,code){
+  ok(user.role==='approver','승인 관리 권한이 없습니다.',403);
+  if(code!==null)ok(/^[0-9a-f]{18}$/i.test(code),'확인코드 18자리를 입력하세요.');
+  // The portal limits this grant to the configured global approver. A legacy
+  // label is informational only; writes always verify the signed event.
+  const records=await all("SELECT r.brief,json_extract(a.event,'$.data.policy') AS policy FROM registry r JOIN audit a ON r.id=a.id AND a.rev=1 "+
+    (code===null?'ORDER BY r.created DESC LIMIT 1000':'WHERE r.code=?'),...(code===null?[]:[code.toUpperCase()]));
+  return records.map(row=>({...parse(row.brief),legacy:row.policy!==policy}));
+ }
  // A duplicate (id, revision) in audit aborts and rolls back the whole batch.
  async function commit(prev,d,kind,actor,extra={}){
   const rev=(prev?.rev||0)+1,doc=json(d),brief=json(mask(d));
-  const event=await keys.seal({id:d.id,rev,at:clock(),kind,actor,reason:extra.reason||'',state:await sha(doc),previous:prev?.last||'',issue:extra.entry?await digest(extra.entry):''});
+  const event=await keys.seal({id:d.id,rev,at:clock(),kind,actor,
+    ...(kind==='pending'?{policy,approver:extra.approver}:{}),
+    ...(kind==='approved'?{approvalMode:d.approvalMode}:{}),
+    reason:extra.reason||'',state:await sha(doc),previous:prev?.last||'',issue:extra.entry?await digest(extra.entry):''});
   const last=await digest(event);
   const queries=[
     sql('INSERT INTO audit(id,rev,event) VALUES (?,?,?)',d.id,rev,json(event)),
@@ -53,14 +76,16 @@ export function store(db,keys){
    ok(await keys.verify(e)&&e.data.id===d.id&&e.data.previous===chain,'이력 대조에 실패했습니다.',409);
    chain=await digest(e);
    if(e.data.issue)ok(issues[pos]&&await digest(issues[pos++])===e.data.issue,'발급 서명이 일치하지 않습니다.',409);
-   timeline.push({at:e.data.at,kind:e.data.kind});
+   // Only the approval method is public, never a private account identifier.
+   const {kind,at,approvalMode}=e.data;
+   timeline.push(kind==='approved'&&approvalMode?{approvalMode,at,kind}:{at,kind});
   }
   ok(chain===last&&pos===issues.length&&pos===(d.version||0),'발급 이력이 일치하지 않습니다.',409);
   const pub=rows.length?parse(rows.map(x=>x.data).join('')):null;
   ok(d.number?pub&&await digest(pub)===d.publicHash:!pub,'저장된 공개 결과가 일치하지 않습니다.',409);
   return await signedRecord(d,issues,timeline,pub,keys);
  }
- async function plan(b,actor){
+ async function plan(b,{actor,approver}){
   const data=planData(b);
   ok(typeof b.requestId==='string'&&/^[a-f0-9-]{36}$/i.test(b.requestId),'요청 키를 확인하세요.');
   const ref=await digest([data.org,data.project,data.round].map(x=>typeof x==='string'?x.normalize('NFKC').toLowerCase().replace(/\s/g,''):x));
@@ -68,28 +93,37 @@ export function store(db,keys){
   if(old){
    const {d}=await load(old.id);
    ok(old.ref===ref&&old.request_id===b.requestId&&json(planData(d))===json(data),'해당 사업과 회차는 이미 등록되었습니다. 기존 이력을 확인하세요.',409);
+   const first=await assignment(old.id);
+   ok(first&&first.actor===actor&&first.approver===approver,'최초 등록 계정과 승인 권한을 확인하세요.',403);
    return d;
   }
   const code=rand();
   ok(code!==sample.record.code,'확인코드를 다시 발급하세요.',409);
   const d={...data,id:crypto.randomUUID(),code,mock:false,url:BASE+'/verify/'+code,status:'pending',created:clock()};
-  return await commit(null,d,'pending',actor,{ref,request:b.requestId});
+  return await commit(null,d,'pending',actor,{ref,request:b.requestId,approver});
  }
- async function change(type,b,actor){
-  if(type==='plan')return plan(b,actor);
+ async function change(type,b,user){
+  const {actor,role}=user;
+  if(type==='plan')return plan(b,user);
   ok(typeof b.id==='string'&&b.id.length===36,'회차 ID를 확인하세요.');
   const prev=await load(b.id);
+  const binding=await assignment(b.id);
   let d={...prev.d};
   if(type==='revoke'){
+   ok(role==='approver','지정 승인자만 회차를 취소할 수 있습니다.',403);
    if(d.status==='revoked')return d;
    return commit(prev,{...d,status:'revoked',revoked:clock()},'revoked',actor,{reason:reason(b.reason)});
   }
+  ok(binding,'계정 권한 도입 전 회차는 조회와 취소만 가능합니다.',403);
+  const own=actor===binding.actor;
+  if(type==='approve'&&b.self!==true)ok(role==='approver','지정 승인자 권한이 필요합니다.',403);
+  else ok(own,'해당 회차를 등록한 계정으로 로그인하세요.',403);
   ok(d.status!=='revoked','이미 취소된 회차입니다.',409);
   if(type==='approve'){
    if(d.status!=='pending')return d;
-   return commit(prev,{...d,status:'approved',approved:clock()},'approved',actor);
+   return commit(prev,{...d,status:'approved',approved:clock(),approvalMode:own?'self':'designated'},'approved',actor);
   }
-  ok(d.status!=='pending','승인 대기 중입니다. 승인 관리 화면에서 승인한 후 다시 시도하세요.',409);
+  ok(d.status!=='pending','승인 대기 중입니다. 직접 승인하거나 지정된 승인자의 승인을 받은 뒤 다시 시도하세요.',409);
   if(type==='run'){
    if(d.status==='approved'){
     const ordered=d.action==='예비순위 승계',at=Date.now();
@@ -129,7 +163,7 @@ export function store(db,keys){
   await commit(prev,d,first?'issued':'corrected',actor,{reason:first?'':reason(b.reason),entry,rows:first?b.publicResult:null});
   return {...d,...entry};
  }
- return {change,record,load,all};
+ return {change,record,load,history};
 }
 const headers={'Cache-Control':'no-store, private','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
 const reply=(item,status=200)=>Response.json(item,{status,headers});
@@ -145,7 +179,7 @@ async function recentBeacon(){
  }catch{return {drand:false,round}}
 }
 // The public portal calls this registry directly. Never grant credentials or
-// reflect an arbitrary request origin. Tokens are checked separately for each role.
+// reflect an arbitrary request origin. The portal authenticates each operation.
 const PORTAL='https://00ai.kr';
 // Public lookups never require an account. Operations use one authenticated grant per request.
 function readonly(request){
@@ -163,7 +197,7 @@ export async function api(request,env){
   return new Response(null,{status:204,headers:{
    ...headers,'Access-Control-Allow-Origin':PORTAL,'Vary':'Origin',
    'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-   'Access-Control-Allow-Headers':'Content-Type, X-Draw-Token, X-Draw-Grant',
+   'Access-Control-Allow-Headers':'Content-Type, X-Draw-Grant',
    'Access-Control-Max-Age':'600'
   }});
  }
@@ -175,24 +209,25 @@ export async function api(request,env){
 async function handleApi(request,env){
  try{
   const {pathname:path}=new URL(request.url);
+  let user;
   if(request.method!=='GET'||path==='/api/history'){
-   const status=await identity(request);
-   ok(status===200,status===503?'00AI 통합 인증 연결을 확인하세요.':'00 DRAW에 다시 로그인하세요.',status);
+   user=await identity(request);
+   const {status}=user;
+   ok(status===200,status===503?'00AI 통합 인증 연결을 확인하세요.':status===403?'이 계정에는 해당 작업 권한이 없습니다.':'00 DRAW에 다시 로그인하세요.',status);
   }
   const keys=await signatureService(env);
   const cfg={...keys.cfg,exampleCode:sample.record.code,exampleKey:sample.keyId,keys:{...keys.cfg.keys,[sample.keyId]:sample.publicKey}};
-  const {all,load,record,change}=store(env.DB,keys);
+  const {history,load,record,change}=store(env.DB,keys);
   if(request.method==='GET'){
    if(path==='/api/config')return reply(cfg);
    if(path==='/api/history'){
-    await authorize(request,env,'approver');
-    return reply({records:(await all('SELECT brief FROM registry ORDER BY created DESC LIMIT 1000')).map(x=>parse(x.brief))});
+    return reply({records:await history(user,new URL(request.url).searchParams.get('code'))});
    }
    if(path==='/api/drand-status')return reply(await recentBeacon());
    if(path==='/api/status'){
     const signer=await keys.verify(await keys.seal({test:clock()}));
     const database=(await env.DB.prepare('SELECT 1 AS ready FROM registry LIMIT 1').all()).success;
-    const ready=!!env.DRAW_OPERATOR&&!!env.DRAW_APPROVER&&signer&&database;
+    const ready=signer&&database;
     if(new URL(request.url).searchParams.get('account')==='1'){
       const account=await authReady();
       return reply({ready:ready&&account,database,signer,account},ready&&account?200:503);
@@ -213,7 +248,6 @@ async function handleApi(request,env){
   }
   const match=/^\/api\/(plan|approve|revoke|run|issue)$/.exec(path);
   ok(match&&request.method==='POST','요청 경로를 확인하세요.',405);
-  const actor=await authorize(request,env,['approve','revoke'].includes(match[1])?'approver':'operator');
   ok(request.headers.get('Content-Type')?.startsWith('application/json'),'JSON 형식으로 입력하세요.',415);
   const limit=match[1]==='issue'?17*1024*1024:65536;
   ok(Number(request.headers.get('content-length')||0)<=limit,'요청 용량 초과',413);
@@ -221,6 +255,6 @@ async function handleApi(request,env){
   ok(raw.byteLength<=limit,'요청 용량 초과',413);
   let b;try{b=parse(new TextDecoder().decode(raw))}catch{ok(false,'요청 형식 오류')}
   ok(b&&typeof b==='object'&&!Array.isArray(b));
-  return reply(await change(match[1],b,actor));
+  return reply(await change(match[1],b,user));
  }catch(e){return reply({error:e.status?e.message:'서비스 연결을 확인하고 기존 회차에서 다시 시도하세요.'},e.status||500)}
 }

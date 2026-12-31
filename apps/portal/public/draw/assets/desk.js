@@ -11,7 +11,7 @@ const errorBox=e=>{if($('pendingInfo')){$('pendingInfo').className='err';put('pe
 const workflow=t=>{if($('pendingInfo')){$('pendingInfo').className='';put('pendingInfo',t)}put('workflow',t);$('workflow').className=''}
 const bridge=async (path,data)=>{
  check(WITH_SERVER,'온라인 버전에서 이용할 수 있습니다.')
- const res=await drawRequest(path,{cache:'no-store',redirect:'error',...(data?{method:'POST',headers:{'Content-Type':'application/json','X-Draw-Token':v('token')},body:JSON.stringify(data)}:{})})
+ const res=await drawRequest(path,{cache:'no-store',redirect:'error',...(data?{method:'POST',body:JSON.stringify(data)}:{})})
  let result;try{result=await res.json()}catch{throw Error('서버 응답을 확인할 수 없습니다. 연결을 확인하고 같은 회차로 다시 시도하세요.')}
  check(res.ok,result.error||'발급 서버 연결을 확인하세요.')
  return result
@@ -104,8 +104,6 @@ async function previewHash(custom=null){
   check(WITH_SERVER&&p.scope==='online'&&!p.mock,'이전 방식으로 발급한 기록은 조회만 가능합니다.')
   if(!serverConfig)serverConfig=await bridge('config')
   check(serverConfig.mock===false,'온라인 발급 설정을 확인하세요.')
-  if(!v('token')){$('token').focus();throw Error('인증서 발급 설정에서 실행자 토큰을 입력하세요.')}
-  check(/^[!-~]{16,256}$/.test(v('token')),'실행자 토큰 형식을 확인하세요.')
   if(v('vaultPass').length<10){$('vaultPass').focus();throw Error('복구 암호를 10자 이상 입력하세요.')}
   check(!pending,'먼저 이전 등록 건을 이어서 진행하거나 보관하세요.')
   p.mock=false
@@ -146,8 +144,45 @@ function pendingCard(){
  for(const el of document.querySelectorAll('main aside,#params'))el.inert=!!pending
  if(!pending){html('onlineMsg','');return}
  const p=pending.p,o=pending.online
- html('onlineMsg','<p><b>'+E(p.title)+'</b> · '+E(o?'확인코드 '+o.code:'입력 확정')+'</p><p id="pendingInfo">'+(o?'승인 대기 중입니다. 승인자에게 위 확인코드를 전달하세요.':'서버 등록을 완료하지 못했습니다. 같은 조건으로 다시 시도하세요.')+'</p><button class="primary" id="resume" onclick="perform()">'+(o?'승인 확인 후 추첨 실행 및 발급':'요청 재시도')+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
+ const needsApproval=o&&o.status==='pending'
+ const guidance=!o?'서버 등록을 완료하지 못했습니다. 같은 조건으로 다시 시도하세요.':
+  needsApproval?'본인 회차는 직접 승인할 수 있습니다. 별도 검토가 필요하면 지정된 승인자에게 확인코드와 입력 봉인값을 전달하고 승인을 기다리세요.':
+  o.status==='approved'?'승인 완료 · 아래 실행 버튼을 눌러 추첨을 시작하세요.':'승인 요청을 등록한 계정으로 이어서 진행하세요.'
+ html('onlineMsg','<p><b>'+E(p.title)+'</b> · '+E(o?'확인코드 '+o.code:'입력 확정')+'</p>'+
+  (o?'<p class="hint">입력 봉인값 <code>'+E(pending.seals.before)+'</code></p>':'')+
+  '<p id="pendingInfo">'+guidance+'</p>'+
+  (needsApproval?'<button type="button" id="selfApprove" onclick="approveOwn()">직접 승인</button> ':'')+
+  '<button class="primary" id="resume" onclick="perform()">'+(o?'승인 확인 후 추첨 실행 및 발급':'요청 재시도')+'</button> <button onclick="pauseWork()">기록 보관 후 닫기</button>')
  show('online',true)
+}
+// Reconcile the server-signed plan against the local (possibly restored) copy.
+// Approval only changes the status. The draw always needs a separate action.
+async function approveOwn(){
+ if(wait||pending?.online?.status!=='pending')return
+ lock(true)
+ const task=pending,p=task.p,o=task.online
+ try{
+  const cfg=serverConfig||await bridge('config')
+  const d=await bridge('record/'+o.code)
+  check(d.mock===false&&d.id===o.id&&d.code===o.code&&await DrawTrust.status(d,cfg)&&
+   d.seal===task.seals.before&&d.seal===(await Draw.seal(p)).before&&
+   d.org===p.org&&d.project===p.project&&d.title===p.title&&d.round===p.round&&d.action===p.action&&
+   Draw.same(d.groups,Draw.binsFor(p,findRec(p.parent)).map(t=>[t.bin.length,t.a+t.b]))&&
+   Draw.same(d.disclosure,{summary:p.policy==='summary',method:p.method,orderOnly:Draw.orderOnly(p),groupsPublic:p.groupsPublic}),
+   '저장한 조건과 서버 등록 내용이 일치하지 않습니다. 승인 요청을 확인하세요.')
+  check(d.status!=='revoked','취소된 회차입니다.')
+  if(d.status==='pending'){
+   const valid=p.rows.filter(r=>!r.x).length
+   const counts='대상 '+valid+p.unit+' · '+(Draw.orderOnly(p)?'배정 '+p.a+p.unit:'본선정 '+p.a+p.unit+' · 예비선정 '+p.b+p.unit)
+   if(!confirm(d.title+' · 제'+d.round+'회\n'+d.org+' / '+d.project+'\n'+counts+
+    '\n\n직접 승인하시겠습니까? 처리 이력에 본인 승인으로 기록됩니다. 추첨은 별도로 실행해야 합니다.'))return
+   const approved=await bridge('approve',{id:d.id,self:true})
+   check(approved.id===d.id&&approved.code===d.code&&approved.status==='approved','회차 상태가 바뀌었습니다. 승인 상태를 다시 확인하세요.')
+   o.status='approved'
+  }else o.status=d.status
+  await checkpoint()
+  pendingCard()
+ }catch(e){errorBox(e)}finally{lock(false);if(o.status==='approved')$('resume')?.focus()}
 }
 async function pauseWork(){if(await saveLog()){pending=null;latestBackup='';pendingCard();refreshScope()}}
 async function perform(){

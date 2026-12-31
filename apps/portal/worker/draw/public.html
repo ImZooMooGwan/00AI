@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#f4f7fc">
 <title>인증서 조회 · 공공 선정 시스템 00 DRAW</title>
 <style>
-:root{--ink:#102344;--blue:#2855ee;--nav:#51637a;--line:#dce4ef;--soft:#f4f7fc;--pale:#edf2ff;--white:#fff;--ok:#086250;--warning:#894709;--danger:#a62236;--font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;--sheet:clamp(20px,3vw,32px)}
+:root{--ink:#102344;--blue:#2855ee;--nav:#51637a;--line:#dce4ef;--soft:#f4f7fc;--pale:#edf2ff;--white:#fff;--ok:#086250;--warning:#894709;--danger:#a62236;--font:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","Noto Sans CJK KR",system-ui,sans-serif;--sheet:clamp(20px,3vw,32px)}
 *{box-sizing:border-box;min-width:0}
 [hidden],.notice:empty,#ident:empty{display:none!important}
 body{margin:0;background:var(--soft);color:var(--ink);font:400 16px/1.58 var(--font);word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.027em;font-variant-numeric:tabular-nums}
@@ -59,7 +59,7 @@ label{display:block;font-weight:650;font-size:15px;margin:20px 0 8px}
 select{appearance:none;padding-right:42px}
 .select{position:relative}
 .select:after{content:"";position:absolute;right:18px;top:calc(50% - 6px);width:7px;height:7px;transform:rotate(45deg);border:solid var(--ink);border-width:0 2px 2px 0;pointer-events:none}
-code,#code,#number{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.005em;word-break:break-all}
+code,#code,#number{font-family:ui-monospace,"SFMono-Regular",Consolas,"Noto Sans CJK KR",monospace;letter-spacing:.005em;word-break:break-all}
 code{font-size:14px;font-weight:550}
 .sheet{border:1px solid var(--line);background:white;border-radius:20px;box-shadow:0 5px 14px #23376404,0 2px 4px #23376402;padding:var(--sheet);margin-bottom:20px;scroll-margin-top:16px}
 .sheet>p,.sheet>h3{margin-top:8px}
@@ -230,8 +230,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   .metrics span{font-size:13px}
   th,td{font-size:14px;padding:10px 3px}
   td:first-child,th:first-child{padding-left:5px}
-  #auth{flex-basis:100%}
-  #refresh,#lock{flex:1}
+  #refresh{min-height:42px;padding:8px 12px}
   footer .row{gap:14px}
   #sessionUser{max-width:21vw}
 }
@@ -290,10 +289,11 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   </svg>
 </div>
 <section class="sheet" id="signin" hidden>
-  <div class="sectionTitle"><span class="sectionIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></span><h2>승인자 권한 확인</h2></div>
-  <p class="sub">회차 목록을 보려면 승인자 토큰을 입력하세요. 이 탭을 닫거나 새로고침하면 토큰이 지워집니다.</p>
-  <label for="auth">승인자 토큰</label>
-  <div class="row"><input id="auth" type="password" autocomplete="off" spellcheck="false" maxlength="256"><button id="refresh" class="blue">목록 조회</button><button id="lock" hidden>잠금</button></div>
+  <div class="bar">
+    <div class="sectionTitle"><span class="sectionIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 12l3 3 5-6"/></svg></span><h2>내 승인 요청</h2></div>
+    <button id="refresh" class="blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 9m0-6v6h-6"/></svg>새로고침</button>
+  </div>
+  <p class="sub">지정된 승인자 계정입니다. 최근 추첨 이력에서 회차를 선택하거나 확인코드를 입력하세요.</p>
   <div id="authMsg" role="status" class="notice"></div>
 </section>
 <section class="sheet" id="entry" aria-labelledby="codeLabel">
@@ -326,7 +326,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <details><summary>서명 정보와 처리 이력</summary><div id="evidence"></div><ol id="events"></ol></details>
 </section>
 <section id="controls" class="sheet" hidden>
-  <h2>회차 처리</h2><p class="sub">기관과 사업, 회차, 인원, 입력 봉인값을 확인하세요. 승인 후 실행자가 추첨을 시작할 수 있습니다.</p>
+  <h2>회차 처리</h2><p class="sub" id="actionHint">기관과 사업, 회차, 인원, 입력 봉인값을 확인하세요. 승인 후 실행자가 추첨을 시작할 수 있습니다.</p>
   <div class="row"><button class="blue" id="approve">회차 승인</button></div>
   <details><summary>회차 취소</summary>
   <p class="sub">취소한 회차는 다시 실행할 수 없습니다. 발급한 문서도 모두 무효가 됩니다.</p>
@@ -359,7 +359,7 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <details><summary>발급 파일 검증값 보기</summary><dl id="hashes"></dl></details>
 </section>
 <section class="sheet" id="historyCard" hidden>
-  <h2>최근 추첨 이력</h2>
+  <h2>최근 추첨 이력</h2><p class="sub">최근 1,000건까지 표시됩니다. 이전 회차는 확인코드로 조회하세요.</p>
   <label for="search">기관·사업·회차·발급번호로 찾기</label><input id="search" type="search" autocomplete="off" placeholder="검색어 입력">
   <div id="history"></div><button id="more" hidden>더 보기</button>
 </section>
@@ -368,5 +368,5 @@ footer a{display:inline-flex;align-items:center;min-height:44px;color:#3d5070}
   <div class="row"><a href="/draw/verify">다른 인증서 조회</a><a href="/draw/">추첨 업무</a><a href="/draw/admin">승인 관리</a></div>
 </footer>
 </main>
-<script src="/draw/registry-client.js?v=4"></script><script src="/draw/verify-client.js?v=4"></script><script src="/draw/public.js?v=4"></script>
+<script src="/draw/registry-client.js?v=5"></script><script src="/draw/verify-client.js?v=5"></script><script src="/draw/public.js?v=5"></script>
 </body></html>

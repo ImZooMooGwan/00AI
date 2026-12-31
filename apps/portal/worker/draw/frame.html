@@ -81,15 +81,15 @@
 <details id="privateFields"><summary>내부 기록 · 담당자와 입회자</summary>
 <div class="grid"><label>추첨 목적<input id="internal0" maxlength="72"></label><label>추첨 장소<input id="internal1" maxlength="72"></label><label>담당자<input id="internal2" maxlength="72"></label><label>입회자<input id="internal3" maxlength="72"></label><label>확인자<input id="internal4" maxlength="72"></label><label>내부 의견<input id="internal5" maxlength="72"></label></div></details>
   </div>
-  <section id="online" aria-label="실행자 확인">
+  <section id="online" aria-label="복구 암호와 승인 요청">
     <div class="credentials">
-      <label for="token">실행자 토큰<input id="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="256" placeholder="담당자에게 발급된 토큰" required></label>
-      <label for="vaultPass">복구 암호<input id="vaultPass" type="password" minlength="10" autocomplete="new-password" placeholder="10자 이상 직접 설정" required></label>
+      <label for="vaultPass">복구 암호<input id="vaultPass" type="password" minlength="10" autocomplete="new-password" placeholder="10자 이상 직접 설정" aria-describedby="backupHint" required></label>
+      <p class="hint" id="backupHint">백업을 열 때 쓰는 암호입니다. <br>잊지 않도록 따로 보관하세요.</p>
     </div>
     <div id="onlineMsg" role="status" aria-live="polite"></div>
     <div id="workflow" role="status" aria-live="polite"></div>
     <button id="draw" class="primary" onclick="previewHash()" disabled>추첨 조건 확인 및 승인 요청</button>
-    <p class="hint approvalNote">승인자가 조건을 확인한 후 이 화면에서 추첨을 실행합니다.</p>
+    <p class="hint approvalNote">등록한 회차를 직접 승인하거나 지정된 승인자의 검토를 받을 수 있습니다.</p>
   </section>
 </section>
 </article></div>

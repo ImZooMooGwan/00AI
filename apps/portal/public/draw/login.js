@@ -9,7 +9,7 @@
   // An address edit must not reset the previous address's resend countdown.
   const issued = new Map();
   $('task').textContent = admin ? '00 DRAW · 승인 관리' : '00 DRAW · 추첨 업무';
-  $('roleInfo').textContent = admin ? '승인과 취소에는 별도의 승인자 토큰이 필요합니다.' : '추첨과 발급에는 별도의 실행자 토큰이 필요합니다.';
+  $('roleInfo').textContent = admin ? '승인 관리는 지정된 승인자 전용입니다. 본인 회차는 추첨 업무에서 직접 승인하세요.' : '승인을 요청한 계정으로만 추첨하고 발급할 수 있습니다.';
 
   function message(text = '', error = false) {
     $('notice').textContent = error ? '' : text;

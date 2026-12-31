@@ -5,6 +5,13 @@ const note = 'https://note.00ai.kr';
 const loginPrefix = '/api/draw-login/';
 const cookieName = '__Host-draw_session';
 const sessionSeconds = 12*3600;
+const policy='assigned-v1';
+// SHA-256 of the normalized designated email with a DRAW-specific prefix.
+// The persistent ID used by the issuer is keyed separately and never sent in the login response.
+const managerTag='5e543acc72c0119ca7a4954e9eec3affaa77bd5b1482b1285829b8001ac54fd7';
+const managementOnly=op=>op==='history'||op==='revoke';
+const canGrant=(account,op)=>!managementOnly(op)||account.isApprover;
+const denied=()=>fail(403,'전체 이력 조회와 회차 취소는 지정 승인자만 할 수 있습니다. 본인 회차는 추첨 업무에서 직접 승인하세요.');
 const validOperation = op => typeof op === 'string' && /^(plan|approve|run|issue|revoke|history)$/.test(op);
 const opaque = x => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
 const hex = a => Array.from(a,b=>b.toString(16).padStart(2,'0')).join('');
@@ -25,13 +32,25 @@ function readCookie(request) {
   const value=parts[0].slice(cookieName.length+1);
   return opaque(value)?value:'';
 }
+async function accountId(material,tag){
+  if(!opaque(material)||!opaque(tag))throw new Error('Account binding unavailable');
+  const bytes=new TextEncoder();
+  const key=await crypto.subtle.importKey('raw',bytes.encode(material),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return hex(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode('00draw:actor:v1:'+tag))));
+}
+async function lookupSession(db,key){
+  if(!opaque(key))return null;
+  const row=await db.prepare(
+    'SELECT l.label, a.actor, k.material FROM draw_logins l JOIN draw_session_actors a ON a.session_id=l.digest '+
+    'JOIN draw_account_key k ON k.slot=1 WHERE l.digest=? AND l.expires>?'
+  ).bind(key,Date.now()).first();
+  if(!row || !opaque(row.actor) || !/^[A-Za-z0-9_+-]•••@korea\.kr$/.test(row.label))return null;
+  const approver=await accountId(row.material,managerTag);
+  return {label:row.label,key,actor:row.actor,approver,isApprover:row.actor===approver};
+}
 export async function session(request, env) {
-  const token = readCookie(request);
-  if(!token) return null;
-  const key=await digest(token);
-  const row=await env.DRAW_LOGIN.prepare('SELECT label FROM draw_logins WHERE digest=? AND expires>?').bind(key,Date.now()).first();
-  if(!row || !/^[A-Za-z0-9_+-]•••@korea\.kr$/.test(row.label)) return null;
-  return {label:row.label, key};
+  const token=readCookie(request);
+  return token?lookupSession(env.DRAW_LOGIN,await digest(token)):null;
 }
 
 async function signIn(request, env, action, body) {
@@ -64,13 +83,17 @@ async function signIn(request, env, action, body) {
   if(typeof result.user?.email!=='string'||result.user.email.toLowerCase()!==email)
     return fail(403,'인증된 계정이 요청한 이메일과 일치하지 않습니다.');
   const now=Date.now(), db=env.DRAW_LOGIN, token=nonce(), old=readCookie(request);
+  const key=await digest(token);
+  const binding=await db.prepare('SELECT material FROM draw_account_key WHERE slot=1').first();
+  const actor=await accountId(binding?.material,await digest('00draw:account:v1:'+email));
   const tasks=[
     db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM draw_logins WHERE expires<=?').bind(now)
   ];
   if(old)tasks.push(db.prepare('DELETE FROM draw_logins WHERE digest=?').bind(await digest(old)));
   tasks.push(db.prepare('INSERT INTO draw_logins(digest,label,expires) VALUES (?,?,?)')
-    .bind(await digest(token),email[0]+'•••@korea.kr', now+sessionSeconds*1000));
+    .bind(key,email[0]+'•••@korea.kr', now+sessionSeconds*1000));
+  tasks.push(db.prepare('INSERT INTO draw_session_actors(session_id,actor) VALUES (?,?)').bind(key,actor));
   await db.batch(tasks);
   return reply({ok:true},200,{'Set-Cookie':cookie(token,sessionSeconds)});
 }
@@ -88,13 +111,13 @@ export async function accountApi(request,env){
           return r.ok && (await r.json()).auth===true;
         })(),
         (async()=>{
-          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b').first();
+          const r=await db.prepare('SELECT 1 AS ready, EXISTS(SELECT 1 FROM draw_logins) AS a, EXISTS(SELECT 1 FROM draw_grants) AS b, EXISTS(SELECT 1 FROM draw_session_actors) AS c FROM draw_account_key WHERE slot=1 AND length(material)=64').first();
           return r?.ready===1;
         })()
       ]);
       const account=acct.status==='fulfilled' && acct.value===true;
       const storage=store.status==='fulfilled' && store.value===true;
-      return reply({ok:account&&storage,account,storage},account&&storage?200:503);
+      return reply({ok:account&&storage,account,storage,policy},account&&storage?200:503);
     }
     if(!['request-code','verify-code','logout','grant','consume'].includes(action))return fail(404,'등록되지 않은 경로입니다.');
     if(request.method!=='POST')return fail(405,'POST 요청이 필요합니다.');
@@ -116,17 +139,25 @@ export async function accountApi(request,env){
       if(token)await change(db.prepare('DELETE FROM draw_logins WHERE digest=?'),await digest(token));
       return reply({ok:true},200,{'Set-Cookie':cookie('',0)});
     }
-    if(action==='consume'&&body.probe===true)return reply({probe:true});
+    if(action==='consume'&&body.probe===true)return reply({probe:true,policy});
     if(!validOperation(body.operation))return fail(400,'작업 종류를 확인하세요.');
     const now=Date.now();
     if(action==='consume'){
       if(!opaque(body.grant))return fail(401,'업무 로그인이 필요합니다.');
-      const result=await change(db.prepare('DELETE FROM draw_grants WHERE digest=? AND operation=? AND expires>? AND session_id IN (SELECT digest FROM draw_logins WHERE expires>?)'),
-        await digest(body.grant),body.operation,now,now);
-      return result.meta?.changes===1 ? reply({ok:true,operation:body.operation}) : fail(401,'로그인 상태를 확인하세요.');
+      // Consume once, tied to this operation. Read role from the still-live session,
+      // never from browser input, masked label or a role asserted by the registry.
+      const row=await db.prepare('DELETE FROM draw_grants WHERE digest=? AND operation=? AND expires>? RETURNING session_id')
+        .bind(await digest(body.grant),body.operation,now).first();
+      const account=await lookupSession(db,row?.session_id);
+      if(!account)return fail(401,'로그인 상태를 확인하세요.');
+      if(!canGrant(account,body.operation))return denied();
+      const role=managementOnly(body.operation)||(body.operation==='approve'&&account.isApprover)?'approver':'operator';
+      return reply({ok:true,operation:body.operation,role,actor:account.actor,policy,
+        ...(body.operation==='plan'?{approver:account.approver}:{})});
     }
     const user=await session(request,env);
     if(!user)return fail(401,'로그인 시간이 지났습니다. 새 탭에서 다시 로그인한 뒤 이 화면으로 돌아오세요.');
+    if(!canGrant(user,body.operation))return denied();
     const grant=nonce();
     await db.batch([
       db.prepare('DELETE FROM draw_grants WHERE expires<=?').bind(now),

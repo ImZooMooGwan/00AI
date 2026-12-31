@@ -15,7 +15,7 @@ const DRAW_LOGIN={
 };
 const portal='https://00ai.kr', root=portal+'/api/draw-login/';
 let calls=0,mode='ok',cookie='';
-const email='test@korea.kr',code='123456';
+let email='test@korea.kr'; const code='123456';
 const env={DRAW_LOGIN,ACCOUNT_AUTH:{async fetch(req){
  calls++;
  assert.equal(new URL(req.url).origin,'https://note.00ai.kr');
@@ -56,6 +56,40 @@ const login=async()=>{
 await login();
 const current=()=>session(new Request(portal+'/draw/work',{headers:{Cookie:cookie}}),env);
 assert.equal((await current()).label,'t•••@korea.kr');
+const principal=await current();
+assert.equal(principal.isApprover,false);
+assert.equal(principal.actor.length,64);
+assert.notEqual(principal.actor,principal.approver);
+assert.equal((await post('grant',{operation:'history',role:'approver',actor:principal.approver})).status,403);
+assert.equal((await post('grant',{operation:'revoke'})).status,403);
+const checkIdentity=async(operation,role,account)=>{
+ const g=await getGrant(operation);
+ const res=await post('consume',{operation,grant:g,role:'approver',actor:'0'.repeat(64)},{Origin:'','X-Draw-Exchange':'1',Cookie:''});
+ assert.equal(res.status,200);
+ const data=await res.json();
+ assert.deepEqual(data,{ok:true,policy:'assigned-v1',actor:account.actor,operation,role,...(operation==='plan'?{approver:account.approver}:{})});
+};
+await checkIdentity('approve','operator',principal);
+await checkIdentity('plan','operator',principal);
+db.exec(readFileSync('login/schema.sql','utf8'));
+await login();
+assert.equal((await current()).actor,principal.actor);
+email='two@korea.kr';await login();
+assert.equal((await current()).label,principal.label);
+assert.notEqual((await current()).actor,principal.actor);
+assert.equal((await current()).approver,principal.approver);
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM draw_session_actors').get().n,1);
+// Sessions from the previous schema are never upgraded using just a masked label.
+db.exec('DELETE FROM draw_session_actors');
+assert.equal(await current(),null);
+assert.equal((await post('grant',{operation:'approve'})).status,401);
+email='test@korea.kr';await login();
+// Simulate the designated principal on a local fixture with no real addresses.
+db.prepare('UPDATE draw_session_actors SET actor=? WHERE session_id=?').run(principal.approver,(await current()).key);
+const manager=await current();
+assert.equal(manager.isApprover,true);
+for(const op of ['approve','revoke','history'])await checkIdentity(op,'approver',manager);
+for(const op of ['plan','run','issue'])await checkIdentity(op,'operator',manager);
 const g=await getGrant();
 assert.equal((await post('consume',{grant:g,operation:'plan'},{'X-Draw-Exchange':'1'})).status,403);
 assert.equal((await consume(g,'issue')).status,401);
@@ -77,8 +111,11 @@ try{
   }
   const req=new Request(url,opts);
   req.headers.set('Origin',portal);
-  assert.equal(await identity(req),200);
-  assert.equal(await identity(req),401);
+  assert(!opts.headers.has('X-Draw-Token'));
+  const authorized=await identity(req);
+  assert.equal(authorized.status,200);
+  assert.equal(authorized.actor,principal.approver);
+  assert.equal((await identity(req)).status,401);
   return Response.json({ok:true});
  };
  assert(await authReady());
@@ -86,8 +123,12 @@ try{
  await drawRequest('config',{headers});assert.equal(n,0);
  await drawRequest('history',{headers});
  for(const p of ['plan','approve','run','issue','revoke'])await drawRequest(p,{headers,method:'POST',body:'{}'});
- assert.equal(n,6);
+ await drawRequest('history?code=1234567890ABCDEF12');
+ assert.equal(n,7);
 }finally{globalThis.fetch=real;}
+await login();
+assert.equal((await current()).isApprover,false);
+assert.equal((await current()).actor,principal.actor);
 const stale=await getGrant();
 await login();
 assert.equal((await consume(stale)).status,401);

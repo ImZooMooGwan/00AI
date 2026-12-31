@@ -31,17 +31,6 @@ export async function signatureService(env){
  }
  return {seal,verify,cfg:{baseUrl:BASE,keyId,publicKey,keys:{[keyId]:publicKey},mock:false,historyDays:0}};
 }
-export async function authorize(request,env,role){
- const token=request.headers.get('X-Draw-Token');
- ok(token&&/^[A-Za-z0-9_-]{43}$/.test(token),'역할에 맞는 토큰을 입력하세요.',401);
- const finger=await sha(token);
- const expected=role==='approver'?env.DRAW_APPROVER:env.DRAW_OPERATOR;
- let diff=0;
- ok(hash(expected)&&env.DRAW_OPERATOR!==env.DRAW_APPROVER,'역할별 토큰 설정을 확인하세요.',503);
- for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^finger.charCodeAt(i);
- ok(!diff,'이 작업에 필요한 권한이 없습니다. 토큰을 확인하세요.',403);
- return role;
-}
 export function planData(b){
  const org=clean(b.org,100,'기관명'),project=clean(b.project,100,'사업 코드'),title=clean(b.title,200,'추첨 제목');
  const {groups,round,seal,action,disclosure:x}=b;

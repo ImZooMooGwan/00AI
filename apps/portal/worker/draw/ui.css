@@ -41,9 +41,11 @@
 .disclosure,.publicLink{background:var(--soft);padding:12px 14px;border-radius:9px}
 .disclosure{margin:12px 0 0;color:var(--label)}
 #online{scroll-margin:24px;margin-top:14px;padding-top:2px;border-top:1px solid var(--line)}
+#backupHint{align-self:end;margin:6px 0 1px}
 #onlineMsg:not(:empty){margin-top:18px;background:var(--soft);padding:16px;border-radius:12px}
 #onlineMsg:not(:empty)~:is(#draw,.approvalNote){display:none}
 #onlineMsg p{margin:0 0 8px}
+#onlineMsg code,.paperPreview code{font-family:ui-monospace,Consolas,"Noto Sans CJK KR",monospace;word-break:break-all}
 #onlineMsg button{margin:4px 4px 0 0}
 #pendingInfo:not(.err){color:var(--green)}
 #workflow:not(:empty){margin-top:13px;font-size:14px;font-weight:650}
@@ -128,6 +130,7 @@ dialog #dc{margin-top:18px}
  .issuers{grid-template-columns:minmax(0,1fr) 78px}
  .issuers label:first-child{grid-column:1/-1}
  .credentials,#params>.grid{grid-template-columns:minmax(0,1fr)}
+ #backupHint br{display:none}
  #params .choice{margin:0;min-height:36px}
  .rate{font-size:12px;gap:7px 10px}
  .rate b{margin-left:3px;font-size:13px}

@@ -21,6 +21,22 @@ const headers = {
   "Content-Security-Policy": "default-src 'none'; connect-src 'self' " + issuer + "; frame-ancestors 'none'; img-src 'self' data:; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'",
 };
 
+const operatorNotice = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>추첨 업무 안내 · 00 DRAW</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6ff;color:#132e57;font:16px/1.7 system-ui,sans-serif;word-break:keep-all}
+main{width:min(92%,510px);margin:12vh auto;padding:clamp(22px,6vw,42px);background:white;border:1px solid #d8e4f5;border-radius:22px}
+strong{color:#224dcc}h1{margin:18px 0 10px;line-height:1.4;font-size:25px}p{color:#435b7d}
+a,button{font:inherit;font-weight:700;text-decoration:none;cursor:pointer;display:block;text-align:center;min-height:48px;width:100%;padding:10px;border:0;border-radius:10px}
+a{background:#214ed6;color:white;margin-top:26px}button{color:#334e78;background:#eff4ff;margin-top:10px}
+</style></head><body><main><strong>공공 선정 시스템 00 DRAW</strong>
+<h1>내 회차는 추첨 업무에서 승인하세요</h1>
+<p>현재 실행자 계정으로 로그인했습니다. 본인이 등록한 회차에서 <b>직접 승인</b>을 누른 뒤 추첨을 실행하세요.</p>
+<p>전체 회차 조회와 취소는 지정 승인자만 이용할 수 있습니다.</p>
+<a href="/draw/work">추첨 업무로 이동</a><button id="signOut">로그아웃</button>
+</main><script src="/draw/session.js?v=5"></script></body></html>`;
+
 export async function handleDraw(request: Request, url: URL, env: { ASSETS: Fetcher; ACCOUNT_AUTH: Fetcher; DRAW_LOGIN: D1Database }) {
   if (url.pathname.startsWith("/api/draw-login/")) return accountApi(request,env);
   const path = url.pathname.replace(/\/$/, "");
@@ -33,6 +49,7 @@ export async function handleDraw(request: Request, url: URL, env: { ASSETS: Fetc
     }
     const user=await session(request,env);
     if (!user) return page(login);
+    if (path==="/draw/admin" && !user.isApprover) return page(operatorNotice,403);
     const csp=headers["Content-Security-Policy"];
     return new Response(request.method==="HEAD"?null:privatePage(path,user.label),{headers:{
       ...headers, "Cache-Control":"private, no-store", "Vary":"Cookie",

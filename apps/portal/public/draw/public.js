@@ -25,20 +25,16 @@ const params=new URLSearchParams(location.search);
 const initialCode=(admin?params.get('code'):location.pathname.split('/')[3])||'';
 const initialNumber=admin?null:params.get('number');
 const qr=Boolean(!admin&&initialCode);
-const authToken=()=>$('auth').value.trim();
 const codePattern=/^[A-F0-9]{18}$/;
 const badSig='전자서명을 확인하지 못했습니다. 주소를 확인한 뒤 최신 브라우저에서 다시 시도하세요.';
 let current=null, config=null, records=[], limit=10, epoch=0, authEpoch=0, loaded=false, busy=false;
 let activeNumber=null, page=0, matches=[];
 const pageSize=12;
 async function api(endpoint,data=null) {
-  const restricted=endpoint==='history'||data!==null;
+  const restricted=endpoint.startsWith('history')||data!==null;
   const opt={cache:'no-store',headers:{},redirect:'error'};
   if(typeof globalThis.AbortSignal?.timeout==='function')opt.signal=AbortSignal.timeout(25000);
-  if (restricted) {
-    if(!admin||!authToken()) throw Error('승인자 토큰을 입력하세요.');
-    opt.headers['X-Draw-Token']=authToken();
-  }
+  if(restricted&&!admin)throw Error('지정된 승인자 계정으로 로그인하세요.');
   if(data!==null) {
     opt.method='POST';
     opt.headers['Content-Type']='application/json';
@@ -48,7 +44,10 @@ async function api(endpoint,data=null) {
   try{
     res=await drawRequest(endpoint,opt);
     result=await res.json();
-  } catch {throw Error('서버에 연결하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.');}
+  } catch(e){
+    if(e.name==='Error')throw e;
+    throw Error('서버에 연결하지 못했습니다. 네트워크를 확인하고 다시 시도하세요.');
+  }
   if(!res.ok) throw Error(result?.error||'요청을 처리하지 못했습니다. 다시 시도하세요.');
   return result;
 }
@@ -63,15 +62,12 @@ function clearRecord(){
   $('entry').hidden=admin&&!loaded;
   $('intro').hidden=false;
 }
-function lock(erase=true){
+function resetHistory(){
   authEpoch++;loaded=false;
-  if(erase) $('auth').value='';
   records=[];limit=10;
   $('search').value='';
   $('history').replaceChildren();
   $('historyCard').hidden=true;
-  $('lock').hidden=true;
-  set('refresh','목록 조회');
   notice('authMsg','');
   clearRecord();
 }
@@ -79,7 +75,7 @@ function renderHistory(){
   const q=$('search').value.trim().toLowerCase();
   const list=records.filter(r=>[r.org,r.title,r.project,r.round+'회',r.number||'',r.code].join(' ').toLowerCase().includes(q));
   const root=$('history'); root.replaceChildren();
-  if(!list.length) append(root,'p','해당하는 이력이 없습니다.');
+  if(!list.length) append(root,'p',q?'검색 조건에 맞는 회차가 없습니다.':'아직 등록된 승인 요청이 없습니다.');
   for(const r of list.slice(0,limit)){
     const row=append(root,'div'); row.className='record';
     const body=append(row,'div');
@@ -91,6 +87,7 @@ function renderHistory(){
     };
     append(body,'p',r.org+' · '+r.project+' · '+fmt(r.created));
     append(body,'code',r.code);
+    if(r.legacy)append(body,'p','계정 권한 전환 전 기록 · 조회 및 취소만 가능');
     append(row,'span',(r.mock?'모의 · ':'')+(labels[r.status]||'미확인')).className='pill '+(r.status==='revoked'?'bad':'');
   }
   $('more').hidden=limit>=list.length;
@@ -98,22 +95,23 @@ function renderHistory(){
 async function refresh(openCode=true){
   if(!admin)return;
   const version=++authEpoch;
+  $('refresh').disabled=true;
   notice('authMsg','목록을 불러오는 중입니다.');
   try {
     const data=await api('history');
     if(version!==authEpoch)return;
     records=data.records;
     loaded=true;
-    $('historyCard').hidden=$('lock').hidden=$('entry').hidden=false;
-    set('refresh','새로고침');
-    notice('authMsg','');
+    $('historyCard').hidden=$('entry').hidden=false;
+    const pending=records.filter(r=>!r.legacy&&r.status==='pending').length;
+    notice('authMsg','최근 이력 '+num(records.length)+'건 · 승인 대기 '+num(pending)+'건');
     renderHistory();
     if(openCode&&$('code').value.trim())await lookup();
   }catch(err){
     if(version!==authEpoch)return;
-    lock(false);
+    resetHistory();
     notice('authMsg',err.message,'bad');
-  }
+  }finally{$('refresh').disabled=false;}
 }
 async function validate(d,config,code){
   if(!d||d.code!==code||!await DrawTrust.status(d,config))throw Error(badSig);
@@ -133,7 +131,7 @@ function state(tone,title,message){
   set('status',title);
   set('proof',message);
 }
-function displayRecord(d,number){
+function displayRecord(d,number,assignment){
   const latest=d.issues.at(-1)?.manifest;
   const idx=number===null?d.issues.length-1:d.issues.findIndex(item=>item.manifest.number===number);
   const selected=d.issues[idx]?.manifest;
@@ -189,8 +187,9 @@ function displayRecord(d,number){
     $('compare').hidden=false;
     changeFileTarget();
   }
-  $('controls').hidden=!admin||!loaded||revoked;
-  $('approve').parentElement.hidden=d.status!=='pending';
+  $('controls').hidden=!admin||!loaded||!assignment||revoked||d.mock;
+  $('approve').parentElement.hidden=d.status!=='pending'||!!assignment?.legacy;
+  if(admin)set('actionHint',assignment?.legacy?'계정 권한 전환 전 회차입니다. 실행자 계정이 등록되지 않아 조회와 취소만 가능합니다.':'기관과 사업, 회차, 인원, 입력 봉인값을 확인하세요. 승인 후 요청한 계정으로 추첨할 수 있습니다.');
   $('entry').hidden=!admin;
   $('intro').hidden=!admin;
   document.body.setAttribute('data-result','');
@@ -225,7 +224,14 @@ function showEvidence(d){
   if(d.result&&d.beacon?.chainHash!=='ordered'){
     entry(dl,'난수',d.beacon.randomness,true);entry(dl,'시드',d.seed,true);entry(dl,'순번 검증값',d.result.data.indicesHash,true);
   }
-  d.timeline.forEach(item=>append($('events'),'li',(labels[item.kind]||item.kind)+' · '+fmt(item.at)));
+  d.timeline.forEach(item=>{
+    let label=labels[item.kind]||item.kind;
+    if(item.kind==='approved'){
+      if(item.approvalMode==='self')label='본인 승인';
+      if(item.approvalMode==='designated')label='지정 승인자 승인';
+    }
+    append($('events'),'li',label+' · '+fmt(item.at));
+  });
 }
 function table(root,heads,rows,caption){
   const grid=append(root,'table');
@@ -328,19 +334,27 @@ async function lookup(number=null){
   clearRecord();
   const v=epoch;
   const code=$('code').value.replace(/\s/g,'').toUpperCase();
-  if(admin&&!loaded)return notice('authMsg','승인자 토큰으로 목록을 먼저 조회하세요.','warn');
+  if(admin&&!loaded)return notice('authMsg','승인 요청을 불러오려면 새로고침을 누르세요.','warn');
   if(!codePattern.test(code))return notice('msg','인증서에 적힌 확인코드 18자리를 입력하세요.','bad');
   if(number!==null&&(params.getAll('number').length>1||!number||number.length>100))return notice('msg','발급번호가 올바르지 않습니다. QR 코드를 다시 확인하세요.','bad');
   $('code').value=code;
   notice('msg','발급 이력과 전자서명을 확인하고 있습니다.');
   try{
+    let assignment;
+    if(admin){
+      assignment=records.find(r=>r.code===code);
+      if(!assignment)assignment=(await api('history?code='+code)).records.find(r=>r.code===code);
+      if(v!==epoch)return;
+      if(!assignment)throw Error('승인 관리에서 확인할 수 없는 회차입니다. 확인코드를 다시 확인하세요.');
+    }
     const [cfg,data]=await Promise.all([api('config'),api('record/'+code)]);
+    if(admin&&assignment.id!==data.id)throw Error('승인 요청과 조회한 회차가 일치하지 않습니다.');
     if(v!==epoch)return;
     await validate(data,cfg,code);
     if(v!==epoch)return;
     config=cfg;current=data;activeNumber=number;
     if(!admin&&number===null)window.history?.replaceState(null,'','/draw/verify/'+code);
-    displayRecord(data,number);
+    displayRecord(data,number,assignment);
     notice('msg','');
   }catch(e){
     if(v!==epoch)return;
@@ -349,7 +363,8 @@ async function lookup(number=null){
   }
 }
 for(const action of ['approve','revoke'])$(action).onclick=async()=>{
-  if(!admin||!loaded||!current||busy)return;
+  if(!admin||!loaded||!current||busy||$('controls').hidden)return;
+  if(action==='approve'&&$('approve').parentElement.hidden)return;
   const d=current, reason=$('reason').value.trim();
   const cancel=action==='revoke';
   if(cancel&&!reason)return notice('feedback','취소 사유를 입력하세요.','bad');
@@ -383,15 +398,14 @@ if(admin){
   $('verifyLink').removeAttribute('aria-current');
   $('adminLink').setAttribute('aria-current','page');
   $('signin').hidden=false;
-  $('auth').oninput=()=>lock(false);
-  $('auth').onkeydown=e=>{if(e.key==='Enter')refresh();};
   $('refresh').onclick=()=>refresh();
-  $('lock').onclick=()=>{lock();$('code').value='';$('auth').focus();};
   $('search').oninput=()=>{limit=10;renderHistory();};
   $('more').onclick=()=>{limit+=10;renderHistory();};
-  window.addEventListener('pagehide',()=>lock());
-  lock();
+  window.addEventListener('pagehide',resetHistory);
+  resetHistory();
   if(initialCode)$('code').value=initialCode;
+  $('code').placeholder='승인 요청의 확인코드 입력';
+  refresh();
 }else{
   window.addEventListener('pageshow',e=>{if(e.persisted&&current)lookup(activeNumber);});
   if(qr){

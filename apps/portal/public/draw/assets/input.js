@@ -224,7 +224,7 @@ async function verify(a){
 document.querySelector('main').addEventListener('input',e=>{
  let id=e.target.id
  if(wait||e.target.type==='file')return
- if(['vaultPass','token','query','opToken'].includes(id))return
+ if(['vaultPass','query'].includes(id))return
  if(['privacy','view','sort','filter'].includes(id)||e.target.className==='column'){page=0;fields();render();return}
  if(['kind','duration','sound','auto','reveal'].includes(id))return
  if(['start','total'].includes(id))$('end').value=+v('start') + +v('total')-1
