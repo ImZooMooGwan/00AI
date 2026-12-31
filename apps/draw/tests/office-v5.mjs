@@ -231,6 +231,27 @@ try{
   const {writeFileSync}=await import('node:fs');
   writeFileSync(process.env.DRAW_SYNTHETIC_EXPORT,JSON.stringify({events:events.data,evidence:evidence.data,registration:events.registration,cityKeys}));
  }
+ // Reissue twice. A correction changes the document, never the selected indices.
+ for(const ver of [2,3]){
+  const newNumber=number.replace(/-V1$/,'-V'+ver);
+  const changed={...body,reason:'문서 정정',manifest:{...body.manifest,number:newNumber,pdfName:newNumber+'.pdf',xlsxName:newNumber+'.xlsx',
+   pdf:String(ver).repeat(64),xlsx:String(5+ver).repeat(64)}};
+  assert.equal((await send(writer,'issue',changed)).version,ver);
+  assert.equal((await send(writer,'issue',changed)).version,ver);
+  const now=await (await fetch(BASE+'/api/record/'+code)).json();
+  assert.deepEqual(now.publicResult,body.publicResult);
+  assert.deepEqual(now.indices,d.indices);
+  assert.equal(now.issues.length,ver);
+  assert.equal(now.issues[0].manifest.number,number);
+  const changedEvidence=await send(reader,'office-export',{ref,part:'evidence'});
+  const changedEvents=await send(reader,'office-export',{ref,part:'events'});
+  const {verifyOffice}=await import('../tools/office-v5.mjs');
+  const out=verifyOffice({registration:changedEvents.registration,events:changedEvents.data,evidence:changedEvidence.data},
+   {services:cityKeys,issuerKeys:[signing.DRAW_PUBLIC_KEY]},[{record:now,proof}]);
+  assert.deepEqual(out.gaps,[]);
+  assert.equal(out.publicProofsMatched,1);
+ }
+ console.log('Official V1 to V2 to V3, duplicate acknowledgments, unchanged rows and indices, all signed receipts matched');
  await send(writer,'office-export',{ref,part:'events'},403);
  mode='departed';await send(writer,'recover',{archive:true,id,seal:d.seal},403);mode='';
  const old=await session(new Request(portal,{headers:{cookie:writer}}),env);

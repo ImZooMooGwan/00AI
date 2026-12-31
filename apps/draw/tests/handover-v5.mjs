@@ -189,6 +189,12 @@ try{
  const request={id,...await page.evaluate(()=>({code:cur.server.code,seal:cur.before})),email:'next@korea.kr',reason:'인사이동',checked:true};
  const transfer=await send(manager,'handover',request);
  await send(owner,'recover',{id,archive:true,seal:request.seal},409);
+ await send(review,'approve',{id},409);
+ await send(owner,'revoke',{id,reason:'검수'},403);
+ await send(next,'cancel-transfer',{transferId:transfer.transferId},403);
+ await send(manager,'cancel-transfer',{transferId:transfer.transferId});
+ await send(review,'review-transfer',{...request,transferId:transfer.transferId},409);
+ transfer.transferId=(await send(manager,'handover',request)).transferId;
  await send(review,'review-transfer',{...request,transferId:transfer.transferId});
  await send(owner,'recover',{id,archive:true,seal:request.seal},403);
  const waiting=await device(next);await restore(waiting,pendingFile,moving);

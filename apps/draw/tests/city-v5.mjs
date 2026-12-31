@@ -219,6 +219,12 @@ function next(parent,g,details){
 async function promote(parent,g,to=g,rank=1,details,opts){
  const chosen=parent.rec.out.find(o=>o.g===to&&o.rank===rank);
  const after=await execute(next(parent,g,details),parent,null,opts);
+ const former=await (await fetch(BASE+'/api/record/'+parent.record.code)).json();
+ assert.equal(former.number,parent.record.number);
+ assert.deepEqual(former.publicResult,parent.record.publicResult);
+ const history=await (await gate(new Request(root+'secure/evidence?code='+parent.record.code),env)).json();
+ assert(history.rounds.some(r=>r.code===after.record.code&&r.prior===former.code&&r.status==='issued'));
+ assert.equal(verifyArchive({...parent.bundle,record:former},trust).snapshot,'issued');
  assert(after.rec.out.some(o=>o.i===chosen.i&&o.g===to&&!o.rank));
  assert.equal(after.rec.out.filter(o=>o.rank).length,parent.rec.pre.b-rank);
  return after;
