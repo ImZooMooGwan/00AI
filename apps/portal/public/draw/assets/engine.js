@@ -61,7 +61,7 @@ function applyCodes(p,policy,column=-1){
 async function seal(p){
  const {rows,...settings}=p
  const roster=await digest(['roster-v2',p.salt,rows]),config=await digest(['plan-v2',settings])
- return {roster,config,before:await digest([roster,config])}
+ return {roster,config,before:p.rules==='3.0'?await DrawRules.seal(roster,config,p.layoutHash):await digest([roster,config])}
 }
 function binsFor(p,parent){
  let base=prepare(p)
@@ -146,6 +146,7 @@ async function run(p,parent,server=null){
 async function replay(rec,parent){
  const {hash,...payload}=rec,p=rec.pre
  must(rec.schema===2,'추첨 재현 자료 없음')
+ if(p.rules==='3.0')must(p.layoutHash===await digest(await DrawRules.create(Draw,p,parent)),'원명부와 공개번호 연결 불일치')
  const seals=await seal(p)
  for(const k of Object.keys(seals))must(rec[k]===seals[k],k==='roster'?'명단 불일치':'조건 또는 봉인 불일치')
  let n=0

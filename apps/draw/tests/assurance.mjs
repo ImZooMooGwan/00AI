@@ -1,0 +1,135 @@
+import {DatabaseSync} from 'node:sqlite';
+import {randomBytes,generateKeyPairSync} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {api} from '../registry/server.mjs';
+import {BASE,sha,emitted,digest,signatureService} from '../registry/core.mjs';
+import '../../portal/public/draw/verify-client.js';
+import '../../portal/public/draw/assets/engine.js';
+import '../../portal/public/draw/assets/qr.js';
+const db=new DatabaseSync(':memory:');
+db.exec(readFileSync('drizzle/0000_crazy_toad_men.sql','utf8'));
+const DB={
+ prepare(sql,params=[]){
+  const s=db.prepare(sql);
+  return {bind:(...p)=>DB.prepare(sql,p),first:()=>s.get(...params),all:()=>({results:s.all(...params),success:true})};
+ },
+ batch(queries){db.exec('BEGIN');try{const res=queries.map(s=>s.all());db.exec('COMMIT');return res}catch(e){db.exec('ROLLBACK');throw e}}
+};
+const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+const signing={DB,DRAW_SIGNING_KEY:privateKey.export({type:'pkcs8',format:'der'}).toString('base64'),DRAW_PUBLIC_KEY:publicKey.export({type:'spki',format:'der'}).toString('base64')};
+
+import {gate} from '../../portal/worker/draw/gate.mjs';
+import {drawRules} from '../../portal/worker/draw/rules.mjs';
+import {accountApi,session} from '../../portal/worker/draw/account.mjs';
+globalThis.DrawRules=drawRules();
+const local=new DatabaseSync(':memory:');
+local.exec(readFileSync('login/schema.sql','utf8'));
+const DRAW_LOGIN={
+ prepare(sql,params=[]){
+  const s=local.prepare(sql);
+  return {bind:(...p)=>DRAW_LOGIN.prepare(sql,p),first:()=>s.get(...params),all:()=>({results:s.all(...params)}),run:()=>({meta:s.run(...params)})};
+ },
+ batch(queries){return queries.map(s=>s.run())}
+};
+const portal='https://00ai.kr', root=portal+'/api/draw-login/';
+let calls=0,mode='ok',cookie='';
+let email='test@korea.kr'; const pin='123456';
+const env={DRAW_LOGIN,ACCOUNT_AUTH:{async fetch(req){
+ calls++;
+ assert.equal(new URL(req.url).origin,'https://note.00ai.kr');
+ assert(!req.headers.has('Cookie')&&!req.headers.has('Authorization'));
+ if(req.url.endsWith('/api/health'))return Response.json({auth:true});
+ assert.equal(req.headers.get('Origin'),'https://note.00ai.kr');
+ const data=await req.json();
+ assert.equal(data.email,email);
+ if(mode==='cooldown')return Response.json({error:'방금 코드를 요청했습니다.'},{status:429});
+ if(mode==='offline')throw new Error();
+ if(req.url.endsWith('/request-code'))return Response.json({ok:true});
+ if(data.code!==pin)return Response.json({error:'인증번호가 올바르지 않습니다.'},{status:401});
+ return Response.json({ok:true,user:{email:mode==='wrong'?'other@korea.kr':email}},{headers:{'Set-Cookie':'account=private'}});
+}}};
+
+const auth=async address=>{
+ email=address;
+ const res=await accountApi(new Request(root+'verify-code',{method:'POST',headers:{'Content-Type':'application/json',Origin:portal},body:JSON.stringify({email,code:pin})}),env);
+ const value=res.headers.get('set-cookie').split(';')[0];
+ return value;
+};
+const manager=await auth('super@korea.kr');
+const who=await session(new Request(portal,{headers:{cookie:manager}}),env);
+local.prepare('UPDATE draw_session_actors SET actor=? WHERE session_id=?').run(who.approver,who.key);
+const send=async(cookie,op,b={},expected=200)=>{
+ const res=await gate(new Request(root+'secure/'+op,{method:'POST',headers:{'Content-Type':'application/json',Origin:portal,cookie},body:JSON.stringify(b)}),env);
+ const data=await res.json();
+ assert.equal(res.status,expected,op+' '+JSON.stringify(data.error));return data;
+};
+const fixture={round:42,signature:'95a9f9f5b231b7714de1553105d8ffdf3dcda24cfdb1e689319bccf79a9c8ce430a91b811fbfaf763900bc998b5d686a'};
+
+const real=globalThis.fetch;
+globalThis.fetch=async(url,opts)=>{
+ if(url===root+'consume')return accountApi(new Request(url,opts),env);
+ if(url.startsWith(BASE+'/api/'))return api(new Request(url,opts),signing);
+ if(url.endsWith('/rounds/42'))return Response.json(fixture);
+ throw Error('unexpected URL');
+};
+const p={m:0,a:3,b:1,method:'일반 · 본선정 및 예비선정',scope:'online',org:'검수 기관',project:'QA',title:'서명 연동 시험',action:'신규 추첨',round:1,q:[],salt:Draw.hex(Draw.random(16)),groupsPublic:false,rows:Array.from({length:10},(_,i)=>({id:'A'+i,name:'비공개이름'+i,g:'',data:[],x:''}))};
+Draw.applyCodes(p,'number');
+const payload={org:p.org,project:p.project,title:p.title,round:1,action:p.action,seal:(await Draw.seal(p)).before,groups:[[10,4]],disclosure:{method:p.method,groupsPublic:false,summary:false,orderOnly:false},requestId:crypto.randomUUID()};
+
+const dept='검토부서',org=p.org;
+const role=(user,role,dep=dept)=>send(manager,'member',{email:user+'@korea.kr',org,dept:dep,role});
+await role('writer','operator');await role('reader','auditor');await role('review','reviewer');await role('other','reviewer','타부서');
+const writer=await auth('writer@korea.kr'),reader=await auth('reader@korea.kr'),review=await auth('review@korea.kr'),other=await auth('other@korea.kr');
+await send(manager,'register',{org,dept,project:p.project,rate:99000,review:'사전검토-1',dual:true,preflight:true});
+const policy=await send(writer,'policy',payload);assert(policy.dual&&policy.managed);
+p.guard=policy;p.rules='3.0';p.layoutHash=await Draw.digest(await DrawRules.create(Draw,p));
+Object.assign(payload,{proof:await DrawRules.packageProof(Draw,p),seal:(await Draw.seal(p)).before,preflight:true});
+await send(reader,'plan',payload,403);
+await send(writer,'plan',{...payload,preflight:false},400);
+await send(writer,'policy',{...payload,round:3},409);
+const {id,code}=await send(writer,'plan',payload);
+assert.equal((await send(writer,'plan',payload)).code,code);
+await send(writer,'plan',{...payload,requestId:crypto.randomUUID()},409);
+await send(writer,'approve',{id,self:true},403);
+await send(other,'approve',{id},403);
+await send(reader,'approve',{id},403);
+assert.equal((await send(review,'approve',{id})).approvalMode,'designated');
+await send(review,'run',{id},403);
+const saved=Date.now;
+Date.now=()=>emitted(38)+500;
+assert.equal((await send(writer,'run',{id})).status,'waiting');
+Date.now=()=>emitted(42)+100;
+const d=await send(writer,'run',{id});
+Date.now=saved;
+assert.equal(d.status,'drawn');
+const rec=await Draw.run(p,null,d);assert.equal(await Draw.replay(rec,null),4);
+const data=Draw.publicData(rec,{number:'TEST',issued:new Date().toISOString(),version:1});
+assert.equal(data.url,'https://00ai.kr/draw/verify/'+code+'?number=TEST');
+assert(data.qr.length>20);
+assert.equal(Draw.verifyLink({...d,url:'https://invalid.example/'},'TEST'),'');
+const {counts,groups,rows,orderOnly,method,heads}=data;
+const publicResult={counts,groups,rows,orderOnly,method,heads,summary:false};
+const number='RS-'+d.time.slice(0,10).replaceAll('-','')+'-'+d.id.replaceAll('-','').slice(0,12).toUpperCase()+'-V';
+const manifest=n=>({number:number+n,issued:new Date().toISOString(),pdf:'a'.repeat(64),xlsx:'b'.repeat(64),pdfBytes:123,xlsxBytes:432,pdfName:number+n+'.pdf',xlsxName:number+n+'.xlsx'});
+const body={id,publicResult,manifest:manifest(1)};
+
+body.proof=await DrawRules.packageProof(Draw,p,null,rec);
+const wrong=structuredClone(body);wrong.publicResult.rows[0][3]='FAKE';
+await send(writer,'issue',wrong,409);
+const tampered=structuredClone(body);tampered.proof.layout.slots[0].reverse();
+await send(writer,'issue',tampered,409);
+const issued=await send(writer,'issue',body);assert.equal(issued.status,'issued');
+const evidence=await (await gate(new Request(root+'secure/evidence?code='+code),env)).json();
+assert(!JSON.stringify(evidence).includes('비공개이름'));
+assert.equal(await DrawRules.verifyResult(d,body.publicResult,evidence.proof),'full');
+assert.equal((await send(reader,'dashboard')).totals[0].estimate,99000);
+assert.equal((await send(other,'dashboard')).rows.length,0);
+assert.equal((await send(writer,'policy',{...payload,round:2,reasonCode:'추가 모집'})).prior,code);
+await role('writer','blocked');await send(writer,'dashboard',{},401);
+await send(await auth('writer@korea.kr'),'dashboard',{},403);
+const q=[['특별',5,2],['일반',2,1]];
+assert.deepEqual(DrawRules.transfer(q,[3,7],'특별','일반'),[0,1,5,2,2,2]);assert.deepEqual(q,[['특별',3,0],['일반',4,3]]);
+assert.throws(()=>DrawRules.transfer(q,[1,7],'특별','일반'));
+console.log('Scoped roles, prior round, atomic claim, signed draw, QR proof, modified rows, revocation, dashboard and rollover passed');
+globalThis.fetch=real;

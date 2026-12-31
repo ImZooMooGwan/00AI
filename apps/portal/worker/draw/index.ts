@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
 import {accountApi, session} from "./account.mjs";
+import {gate} from "./gate.mjs";
+import rules from "./rules.mjs?raw";
+import consolePage from "./console.html?raw";
+import manual from "./manual.html?raw";
 import {templates} from "./templates.mjs";
 import login from "./login.html?raw";
 import frame from "./frame.html?raw";
@@ -38,17 +42,22 @@ a{background:#214ed6;color:white;margin-top:26px}button{color:#334e78;background
 </main><script src="/draw/session.js?v=5"></script></body></html>`;
 
 export async function handleDraw(request: Request, url: URL, env: { ASSETS: Fetcher; ACCOUNT_AUTH: Fetcher; DRAW_LOGIN: D1Database }) {
+  if (url.pathname.startsWith("/api/draw-login/secure/")) return gate(request,env);
   if (url.pathname.startsWith("/api/draw-login/")) return accountApi(request,env);
   const path = url.pathname.replace(/\/$/, "");
   if (!["GET","HEAD"].includes(request.method)) return new Response(null, {status:405});
   const page = (html:string, status=200) => new Response(request.method === "HEAD" ? null : html,{headers,status});
   if (path === "/draw") return page(home);
-  if (path === "/draw/work" || path === "/draw/admin") {
+  if (path === "/draw/manual") return page(manual);
+  if (path === "/draw/rules.js") return new Response(request.method==="HEAD"?null:rules.replace('export function drawRules','function drawRules')+'\nglobalThis.DrawRules=drawRules();',{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}});
+
+  if (path === "/draw/console" || path === "/draw/work" || path === "/draw/admin") {
     if (url.origin !== "https://00ai.kr") {
       return new Response(null,{status:303,headers:{Location:"https://00ai.kr"+path,"Cache-Control":"no-store"}});
     }
     const user=await session(request,env);
     if (!user) return page(login);
+    if (path==="/draw/console") return page(consolePage);
     if (path==="/draw/admin" && !user.isApprover) return page(operatorNotice,403);
     const csp=headers["Content-Security-Policy"];
     return new Response(request.method==="HEAD"?null:privatePage(path,user.label),{headers:{

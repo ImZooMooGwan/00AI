@@ -21,7 +21,8 @@ function openLog(i){
  '<div class="hint">'+E(a.number+' · '+stamp(cur.time)+' KST'+(cur.server?' · 확인코드 '+cur.server.code:''))+ '</div>'+link+
  '<div class="bar downloads"><button id="dlZip" class="primary" onclick="downloadIssue(\'zip\')">PDF·엑셀 함께 받기</button><button id="dlPdf" onclick="downloadIssue(\'pdf\')">PDF만 받기</button><button id="dlExcel" onclick="downloadIssue(\'xlsx\')">공개 엑셀</button></div>'+
  '<p class="hint">공개본은 아래 조회 필터의 영향을 받지 않습니다. '+(p.policy==='summary'?'명단을 제외한 요약본입니다.':'공개번호만 포함됩니다.')+'</p>'+
- '<div class="row"><button id="verifyNow" onclick="verifyNow()">검증하기</button><button id="openStage" onclick="present()">발표 화면</button>'+(liveRecord(cur)?'<button onclick="correction()">정정 발급</button>':'')+'<button onclick="saveLog()">암호화 백업</button></div>'+
+ (p.rules==='3.0'?'<div class="row"><button onclick="exportEvidence()">감사 자료 ZIP</button><span class="hint">'+(DrawCapture.get(cur.id)?.video?'공개용 진행 영상 포함 · 창을 닫기 전 저장하세요.':'진행 영상 없음 · 검증 JSON 포함')+'</span></div>':'')+
+ '<div class="row"><button id="verifyNow" onclick="verifyNow()">검증하기</button><button id="openStage" onclick="present()">발표 화면</button>'+(liveRecord(cur)&&p.rules==='3.0'?'<button onclick="correction()">정정 발급</button>':'')+'<button onclick="saveLog()">암호화 백업</button></div>'+
  (versions.length>1?'<details><summary>이전 발급본과 정정 사유</summary>'+versions.map((x,k)=>'<div class="hrow">'+E(x.number+' · '+x.reason)+' <button onclick="downloadIssue(\'zip\','+k+')">v'+x.version+' 받기</button></div>').join('')+'</details>':''):''))
  $('issuedCard').scrollIntoView({block:'nearest'})
 }
