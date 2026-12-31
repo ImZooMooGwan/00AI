@@ -25,6 +25,7 @@ jobs:
                   with urllib.request.urlopen(req,timeout=20) as res: data=json.load(res)
               except urllib.error.HTTPError as e:
                   print("Cloudflare request failed",path.split("/")[-1],e.code)
+                  print("Error codes", [x.get("code") for x in json.load(e).get("errors",[])])
                   raise SystemExit(1)
               if not data["success"]: raise SystemExit("Cloudflare configuration failed")
               return data["result"]
@@ -34,7 +35,12 @@ jobs:
           name="00 DRAW @korea.kr"
           apps=api(prefix+"apps?per_page=100")
           pin=next((p["id"] for p in api(prefix+"identity_providers?per_page=100") if p["type"]=="onetimepin"),None)
-          if not pin: raise SystemExit("An existing one-time PIN identity provider is required")
+          if not pin:
+              # Do not introduce another login method to any unrelated application.
+              shared=[a for a in apps if not a.get("allowed_idps") and a.get("type") not in ("infrastructure","non_http","biso") and a.get("domain")!=target]
+              print("Applications using default providers",len(shared), "of", len(apps))
+              if shared or len(apps)>=100: raise SystemExit("Leave other applications unchanged")
+              pin=api(prefix+"identity_providers",{"type":"onetimepin","name":"00 DRAW email PIN","config":{}})["id"]
           existing=[app for app in apps if app.get("domain")==target or any(d.get("uri")==target for d in app.get("destinations",[]))]
           if existing:
               app,=existing
