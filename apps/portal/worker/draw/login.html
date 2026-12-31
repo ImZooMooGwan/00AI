@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f4f7fc">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>00AI 통합 로그인 · 공공 선정 시스템 00 DRAW</title>
+<link rel="icon" href="/draw/favicon.svg" type="image/svg+xml">
+<style>
+:root{--ink:#102344;--blue:#2855ee;--text:#485c79;--line:#dce5f2;--error:#a62236}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;font:16px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:var(--ink);letter-spacing:-.028em;word-break:keep-all;overflow-wrap:anywhere;background:radial-gradient(ellipse at 75% 31%,#e0eaff 0,transparent 46%),linear-gradient(180deg,#f8fbff,#f4f7fc)}
+h1,p{margin:0}
+a{color:inherit;text-decoration:none}
+header{background:#fff;border-bottom:1px solid var(--line)}
+nav,.brand,.row,.foot,.role,.group{display:flex;align-items:center}
+nav,.row{justify-content:space-between;gap:12px}
+nav{width:min(1160px,89%);margin:auto;min-height:80px}
+nav a{font-size:15px;font-weight:650;color:var(--text)}
+.brand{color:var(--ink);font-size:19px;font-weight:780;letter-spacing:-.06em;gap:11px}
+.brand small{font:800 15px Arial,sans-serif;letter-spacing:-.045em;color:var(--blue)}
+main{margin:auto;width:min(100%,526px);padding:clamp(32px,7vh,72px) 18px}
+.panel{padding:38px 40px 30px;border:1px solid var(--line);border-radius:26px;background:#fff;box-shadow:0 20px 55px #173a890d,0 3px 8px #173a8906}
+.group{gap:12px;font-size:15px;font-weight:750;color:var(--blue)}
+.symbol{width:40px;height:40px;display:grid;place-items:center;border-radius:13px;background:#edf2ff}
+svg{flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:clamp(27px,6vw,33px);line-height:1.25;letter-spacing:-.055em;font-weight:780;margin:20px 0 11px}
+p{color:var(--text)}
+form{margin:24px 0 0}
+label{font-weight:690;font-size:15px;display:block}
+input,button{appearance:none;font:inherit;letter-spacing:inherit}
+input{margin:8px 0 14px;min-width:0;width:100%;padding:13px 16px;color:var(--ink);background:#f8faff;border:1px solid #cdd9e9;min-height:54px;border-radius:13px}
+input:focus{border-color:var(--blue);background:#fff}
+input::placeholder{color:#687b95;letter-spacing:0}
+input[aria-invalid=true]{border-color:var(--error)}
+input:read-only{color:var(--text)}
+button{border:none;background:none;font-weight:700;cursor:pointer}
+.primary{width:100%;color:white;background:var(--blue);min-height:54px;padding:11px;border-radius:13px;box-shadow:0 6px 15px #2855ee1a}
+.primary:hover:enabled{background:#193ec7}
+.primary:disabled{color:#edf2ff;background:#6a83d6;box-shadow:none}
+button:disabled{cursor:default}
+.link{font-size:14px;padding:0;min-height:40px;color:var(--blue)}
+.link:disabled{color:var(--text);font-weight:500}
+a:hover,.link:enabled:hover{text-decoration:underline;text-underline-offset:4px}
+:focus-visible{outline:3px solid #7294ff;outline-offset:3px}
+.address{align-items:baseline;margin-top:6px}
+#destination{font-weight:650;letter-spacing:0;font-size:15px;overflow-wrap:anywhere}
+#change{flex:none}
+#codeForm{margin-top:16px}
+#code{font-size:24px;letter-spacing:.32em;font-weight:700;text-align:center;padding:8px 8px 8px calc(8px + .32em);font-variant-numeric:tabular-nums}
+#clock{color:#1a46b9;font-size:14px;font-variant-numeric:tabular-nums;font-weight:650}
+#clock.expired{color:var(--error)}
+#resend{display:block;margin:5px auto 0}
+.note,#notice,#error,noscript{display:block;font-size:14px;line-height:1.6;margin-top:14px}
+#notice:empty,#error:empty{display:none}
+#notice{color:#19468a}
+#error,noscript{color:var(--error)}
+.role{gap:9px;font-size:14px;margin-top:23px;border-top:1px solid var(--line);padding-top:20px}
+.role svg{color:#617690}
+.foot{justify-content:center;gap:9px;flex-wrap:wrap;margin:23px auto 0;font-size:15px}
+.foot a{color:#1f49cf;font-weight:700}
+@media(max-width:600px){nav{width:91%;min-height:68px}.brand{font-size:17px;gap:8px}.brand img{width:34px;height:34px}.brand small{display:none}nav a{font-size:14px}.panel{padding:28px 23px 24px;border-radius:22px}main{padding:26px 14px}h1{margin-top:16px}.role{align-items:flex-start}.role svg{margin-top:3px}.foot{font-size:14px;gap:6px}}
+@media(max-width:350px){.panel{padding:22px 18px}.brand{font-size:16px}.row{gap:8px}#destination{font-size:14px}}
+</style>
+<script defer src="/draw/login.js?v=4"></script>
+</head>
+<body>
+<header>
+  <nav aria-label="주 메뉴">
+    <a href="/draw/" class="brand"><img src="/draw/favicon.svg" width="40" height="40" alt="">공공 선정 시스템 <small>00 DRAW</small></a>
+    <a href="/draw/verify">인증서 조회</a>
+  </nav>
+</header>
+<main>
+  <section class="panel" aria-labelledby="title">
+    <div class="group">
+      <span class="symbol"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></span>
+      <span id="task">00 DRAW</span>
+    </div>
+    <h1 id="title">00AI 통합 로그인</h1>
+    <p id="intro">공직자 메일로 받은 인증번호로 로그인하세요.</p>
+    <noscript>로그인하려면 브라우저에서 자바스크립트를 허용해 주세요.</noscript>
+    <form id="emailForm" method="post" novalidate>
+      <label for="email">공직자 메일 주소</label>
+      <input type="email" id="email" placeholder="name@korea.kr" inputmode="email" maxlength="73" autocomplete="username" autocapitalize="none" spellcheck="false" required aria-describedby="domain error">
+      <button class="primary" type="submit" id="send" disabled>인증번호 받기</button>
+      <p class="note" id="domain">@korea.kr 주소만 사용할 수 있습니다.</p>
+    </form>
+    <div id="codePanel" hidden>
+      <div class="row address"><span id="destination"></span><button id="change" type="button" class="link">주소 변경</button></div>
+      <form id="codeForm" method="post" novalidate>
+        <div class="row">
+          <label for="code">인증번호 6자리</label>
+          <span role="timer" id="clock" aria-live="off">남은 시간 10:00</span>
+        </div>
+        <input id="code" type="text" pattern="[0-9]{6}" maxlength="12" inputmode="numeric" spellcheck="false" autocomplete="one-time-code" required aria-describedby="destination mailHelp error">
+        <button type="submit" id="verify" class="primary">로그인</button>
+        <button type="button" class="link" id="resend" disabled>인증번호 다시 받기</button>
+        <p class="note" id="mailHelp">메일 제목에 ‘00AI NOTE’가 표시될 수 있습니다. 메일이 보이지 않으면 스팸함을 확인해 주세요.</p>
+      </form>
+    </div>
+    <p id="notice" role="status" aria-atomic="true"></p>
+    <p id="error" role="alert" aria-atomic="true"></p>
+    <p class="role"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z"/><path d="m8.4 11.8 2.5 2.5 4.9-5"/></svg><span id="roleInfo">로그인 후 업무별 토큰이 필요합니다.</span></p>
+  </section>
+  <p class="foot">인증서만 확인하시나요?<a href="/draw/verify">로그인 없이 조회</a></p>
+</main>
+</body>
+</html>

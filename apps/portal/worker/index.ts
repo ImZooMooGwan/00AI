@@ -5,6 +5,8 @@ import handler from "vinext/server/app-router-entry";
 
 interface Env {
   ASSETS: Fetcher;
+  DRAW_LOGIN: D1Database;
+  ACCOUNT_AUTH: Fetcher;
   DB: D1Database;
   IMAGES: {
     input(stream: ReadableStream): {
@@ -32,8 +34,8 @@ async function loadResponse(
   ctx: ExecutionContext,
   url: URL,
 ) {
-  if (url.pathname === "/draw" || url.pathname.startsWith("/draw/")) {
-    return handleDraw(request, url, env.ASSETS);
+  if (url.pathname === "/draw" || url.pathname.startsWith("/draw/") || url.pathname.startsWith("/api/draw-login/")) {
+    return handleDraw(request, url, env);
   }
 
   // Serve the static 00AI GOV policy command center from both the

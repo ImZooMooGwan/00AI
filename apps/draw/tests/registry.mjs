@@ -19,37 +19,42 @@ const DB={
 const {privateKey,publicKey}=generateKeyPairSync('ed25519');
 const op=randomBytes(32).toString('base64url'),ad=randomBytes(32).toString('base64url');
 const env={DB,DRAW_OPERATOR:await sha(op),DRAW_APPROVER:await sha(ad),DRAW_SIGNING_KEY:privateKey.export({type:'pkcs8',format:'der'}).toString('base64'),DRAW_PUBLIC_KEY:publicKey.export({type:'spki',format:'der'}).toString('base64')};
-const user={'oai-authenticated-user-id':'verified-test','oai-authenticated-user-email':'issued@korea.kr'};
+const portal='https://00ai.kr';
 let checks=0;
 async function call(path,body,token='',expected=200){
- const req=new Request(BASE+'/api/'+path,{method:body?'POST':'GET',headers:{...user,Origin:BASE,'X-Draw-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
- const res=await api(req,env),reply=await res.json();
- assert.equal(res.status,expected,path+' '+(reply.error||''));
- checks++;
- return reply;
+ const grant=randomBytes(32).toString('hex');
+ const req=new Request(BASE+'/api/'+path,{method:body?'POST':'GET',headers:{Origin:portal,'X-Draw-Token':token,'X-Draw-Grant':grant,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const delegate=globalThis.fetch;
+ let used=0;
+ globalThis.fetch=async (url,opts)=>{
+  if(url!=='https://00ai.kr/api/draw-login/consume')return delegate(url,opts);
+  assert.deepEqual(JSON.parse(opts.body),{operation:path,grant});
+  assert.equal(++used,1);
+  return Response.json({ok:true,operation:path});
+ };
+ try{
+  const res=await api(req,env),reply=await res.json();
+  assert.equal(res.status,expected,path+' '+(reply.error||''));
+  assert.equal(used,body||path==='history'?1:0);
+  checks++;
+  return reply;
+ }finally{globalThis.fetch=delegate;}
 }
-const portal='https://00ai.kr';
-const cross=(origin,method,path='plan',auth={})=>api(new Request(BASE+'/api/'+path,{method,headers:{Origin:origin,...auth,'Access-Control-Request-Method':'GET'}}),env);
+const cross=(origin,method,path='plan',auth={})=>api(new Request(BASE+'/api/'+path,{method,headers:{Origin:origin,'Access-Control-Request-Method':'GET',...auth}}),env);
 assert.equal((await cross(portal,'OPTIONS')).status,403);
+assert.equal((await cross(portal,'OPTIONS','plan',{'Access-Control-Request-Method':'POST'})).status,204);
 assert.equal((await cross('https://00ai.kr.example.org','OPTIONS','config')).status,403);
 assert.equal((await cross(portal,'OPTIONS','config')).status,204);
 assert.equal((await cross(portal,'GET','config')).headers.get('Access-Control-Allow-Origin'),portal);
 assert.equal((await cross('https://example.org','GET','config')).headers.get('Access-Control-Allow-Origin'),null);
-assert.equal((await cross(BASE,'GET','history',{'X-Draw-Token':ad})).status,401);
-assert.equal((await cross(BASE,'GET','history',{'X-Draw-Token':ad,'oai-authenticated-user-email':'staff@korea.kr'})).status,401);
-for (const path of ['plan','approve','revoke','run','issue']) {
- const role={'X-Draw-Token':['revoke','approve'].includes(path)?ad:op};
- assert.equal((await cross(BASE,'POST',path,role)).status,401);
- assert.equal((await cross(portal,'POST',path,{...role,...user})).status,403);
- assert.equal((await cross(BASE,'POST',path,{...role,...user,'Sec-Fetch-Site':'cross-site'})).status,403);
- for (const email of ['x@agency.korea.kr','x@korea.kr.attacker.org','x@notkorea.kr','x@@korea.kr','@korea.kr','name@personal.example']) {
-  assert.equal((await cross(BASE,'POST',path,{...role,...user,'oai-authenticated-user-email':email})).status,403);
- }
+for (const path of ['history','plan','approve','revoke','run','issue']) {
+ const role={'X-Draw-Token':['revoke','approve','history'].includes(path)?ad:op};
+ const method=path==='history'?'GET':'POST';
+ assert.equal((await cross(portal,method,path,role)).status,401);
+ assert.equal((await cross(portal,method,path,{...role,'oai-authenticated-user-id':'x','oai-authenticated-user-email':'test@korea.kr'})).status,401);
+ assert.equal((await cross(BASE,method,path,{...role,'X-Draw-Grant':'0'.repeat(64)})).status,403);
 }
-const mixed=await cross(BASE,'GET','history',{...user,'oai-authenticated-user-email':'First.Last@KOREA.KR','X-Draw-Token':ad});
-assert.equal(mixed.status,200);
-assert.equal(mixed.headers.get('Access-Control-Allow-Origin'),null);
-console.log('Hosted identity, exact domain, same-origin enforcement and independent role checks OK');
+console.log('Grant requirement, CORS restrictions, independent role checks OK');
 const cfg=await call('config');
 assert((await call('status')).ready);
 await call('history',null,'',401);

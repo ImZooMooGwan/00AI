@@ -1,4 +1,4 @@
-import {identity} from './access.mjs';
+import {identity,authReady} from './access.mjs';
 import {BASE,sha,digest,requireOK as ok,clock,signatureService,authorize,planData,finishDraw,issueEntry,signedRecord,roundAt,emitted,QUICK,fetchVerified} from './core.mjs';
 import sample from './example.json' with {type:'json'};
 const json=JSON.stringify, parse=JSON.parse;
@@ -147,37 +147,37 @@ async function recentBeacon(){
 // The public portal calls this registry directly. Never grant credentials or
 // reflect an arbitrary request origin. Tokens are checked separately for each role.
 const PORTAL='https://00ai.kr';
-// Cross-origin calls are exclusively for the public verification UI.
+// Public lookups never require an account. Operations use one authenticated grant per request.
 function readonly(request){
  return /^\/api\/(?:config|status|drand-status|(?:record|beacon)\/[a-fA-F0-9]{18})$/.test(new URL(request.url).pathname);
+}
+function operation(request,method){
+ const path=new URL(request.url).pathname;
+ return method==='GET' && (readonly(request)||path==='/api/history') ||
+   method==='POST' && /^\/api\/(?:plan|approve|run|issue|revoke)$/.test(path);
 }
 export async function api(request,env){
  const origin=request.headers.get('Origin');
  if(request.method==='OPTIONS'){
-  if(origin!==PORTAL||!readonly(request)||request.headers.get('Access-Control-Request-Method')!=='GET')return reply({error:'허용되지 않은 출처입니다.'},403);
+  if(origin!==PORTAL||!operation(request,request.headers.get('Access-Control-Request-Method')))return reply({error:'허용되지 않은 출처입니다.'},403);
   return new Response(null,{status:204,headers:{
    ...headers,'Access-Control-Allow-Origin':PORTAL,'Vary':'Origin',
-   'Access-Control-Allow-Methods':'GET, OPTIONS',
-   'Access-Control-Allow-Headers':'Content-Type',
+   'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+   'Access-Control-Allow-Headers':'Content-Type, X-Draw-Token, X-Draw-Grant',
    'Access-Control-Max-Age':'600'
   }});
  }
  const response=await handleApi(request,env);
  response.headers.set('Vary','Origin');
- if(origin===PORTAL&&request.method==='GET'&&readonly(request))response.headers.set('Access-Control-Allow-Origin',PORTAL);
+ if(origin===PORTAL&&operation(request,request.method))response.headers.set('Access-Control-Allow-Origin',PORTAL);
  return response;
 }
 async function handleApi(request,env){
  try{
   const {pathname:path}=new URL(request.url);
   if(request.method!=='GET'||path==='/api/history'){
-   const user=identity(request);
-   ok(user.status!==401,'로그인이 필요합니다. 공직자 메일 계정으로 다시 로그인하세요.',401);
-   ok(user.status===200,'@korea.kr 계정으로 로그인하세요.',403);
-   const origin=request.headers.get('Origin');
-   ok(request.method==='GET'?!origin||origin===BASE:origin===BASE,'로그인한 업무 화면에서 요청하세요.',403);
-   const site=request.headers.get('Sec-Fetch-Site');
-   ok(!site||site==='same-origin','같은 업무 화면에서 요청하세요.',403);
+   const status=await identity(request);
+   ok(status===200,status===503?'00AI 통합 인증 연결을 확인하세요.':'00 DRAW에 다시 로그인하세요.',status);
   }
   const keys=await signatureService(env);
   const cfg={...keys.cfg,exampleCode:sample.record.code,exampleKey:sample.keyId,keys:{...keys.cfg.keys,[sample.keyId]:sample.publicKey}};
@@ -193,6 +193,10 @@ async function handleApi(request,env){
     const signer=await keys.verify(await keys.seal({test:clock()}));
     const database=(await env.DB.prepare('SELECT 1 AS ready FROM registry LIMIT 1').all()).success;
     const ready=!!env.DRAW_OPERATOR&&!!env.DRAW_APPROVER&&signer&&database;
+    if(new URL(request.url).searchParams.get('account')==='1'){
+      const account=await authReady();
+      return reply({ready:ready&&account,database,signer,account},ready&&account?200:503);
+    }
     return reply({ready,database,signer},ready?200:503);
    }
    const parts=/^\/api\/(record|beacon)\/([a-f0-9]{18})$/i.exec(path);

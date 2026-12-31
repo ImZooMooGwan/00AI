@@ -75,6 +75,8 @@ jobs:
             "assets": { "directory": "dist/client", "binding": "ASSETS" },
             "compatibility_date": "2026-08-29",
             "compatibility_flags": ["nodejs_compat"],
+            "services": [{ "binding": "ACCOUNT_AUTH", "service": "00ai-notion" }],
+            "d1_databases": [{ "binding": "DRAW_LOGIN", "database_name": "00ai-draw-login", "database_id": "84180e16-f332-4563-872d-b36bf99fa6bc" }],
             "workers_dev": true
           }
           EOF
